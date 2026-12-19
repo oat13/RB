@@ -1,15 +1,18 @@
 "use client"
-import {useEffect,useState} from 'react'
-import {Layers,ArrowRight,ShieldCheck,Eye,EyeOff} from 'lucide-react'
+import {useEffect,useState,useRef} from 'react'
+import {Layers,ArrowRight,ShieldCheck} from 'lucide-react'
+import PrivateCopy from './private-copy'
 import {remember,apiFetch} from './session'
 export default function Entrance({error,retry}){
- const [mode,change]=useState('login'),[busy,B]=useState(false),[message,M]=useState(''),[visible,V]=useState(false)
+ const [mode,change]=useState('login'),[busy,B]=useState(false),[message,M]=useState('')
  const [legacy,L]=useState(''),[invite,I]=useState('')
  const [challenge,C]=useState(null)
+ const initial=useRef(null)
  const join=mode==='signup',setup=mode==='setup'
  useEffect(()=>{
- const id=new URLSearchParams(location.hash.slice(1)).get('invite')
- if(id?.startsWith('verify-')){M('รหัสยืนยัน '+id.slice(7)+' กรุณากรอกในหน้าเดิม');return}
+ const id=initial.current??=new URLSearchParams(location.hash.slice(1)).get('invite')
+ if(id)history.replaceState(null,'',location.pathname+location.search)
+ if(id?.startsWith('verify-')){M('กรุณากรอกรหัสจากอีเมลในหน้าเดิม');return}
  if(id){I(id);change('signup')}
  let active=true
  apiFetch('/api/register').then(r=>r.json()).then(v=>{
@@ -36,7 +39,7 @@ export default function Entrance({error,retry}){
  location.replace('/')
  }catch{M('เชื่อมต่อระบบไม่ได้ กรุณาลองอีกครั้ง')}finally{B(false)}
  }
- function switchMode(mode){C(null);change(mode);M('');V(false)}
+ function switchMode(mode){C(null);change(mode);M('')}
  return <main className="entrance"><article className="joincard">
  <strong><i><Layers/></i>Teamflow</strong>
  {!error?<p role="status">กำลังตรวจสอบบัญชี…</p>:error!=='signin'?<><p>{error}</p><button onClick={retry}>ลองอีกครั้ง</button></>:<>
@@ -47,10 +50,10 @@ export default function Entrance({error,retry}){
  {join&&invite&&<p>ใช้อีเมลที่ได้รับคำเชิญเพื่อรับสิทธิ์ที่หัวหน้ากำหนด</p>}
  {join&&<div className="joinnames"><label>ชื่อ<input name="firstName" autoComplete="given-name" required maxLength={80}/></label><label>นามสกุล<input name="lastName" autoComplete="family-name" required maxLength={80}/></label></div>}
  <label>อีเมล<input name="email" type="email" autoComplete="username" required maxLength={254} readOnly={setup} defaultValue={setup?legacy:''} placeholder="name@example.com"/></label>
- <label>รหัสผ่าน<span className="passfield"><input name="password" type={visible?'text':'password'} required minLength={mode==='login'?1:12} maxLength={128} autoComplete={mode==='login'?'current-password':'new-password'} placeholder={mode==='login'?'กรอกรหัสผ่าน':'อย่างน้อย 12 ตัวอักษร'}/><button type="button" aria-label={visible?'ซ่อนรหัสผ่าน':'แสดงรหัสผ่าน'} aria-pressed={visible} onClick={()=>V(!visible)}>{visible?<EyeOff/>:<Eye/>}</button></span></label>
- {mode!=='login'&&<label>ยืนยันรหัสผ่าน<input name="confirm" type={visible?'text':'password'} autoComplete="new-password" required minLength={12} maxLength={128}/></label>}
- {challenge?.challenge==='email'&&<label>กรอกรหัส 8 หลักจากอีเมลภายใน 10 นาที<input name="emailCode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" required/></label>}
- {challenge?.challenge==='totp'&&<>{challenge.secret&&<section style={{overflowWrap:'anywhere'}}><p>เพิ่มบัญชี Teamflow ในแอป Authenticator เลือกป้อนคีย์แบบอิงเวลา แล้วเก็บรหัสกู้คืนไว้ในที่ปลอดภัย</p>คีย์ตั้งค่า <strong>{challenge.secret}</strong><br/>รหัสกู้คืนใช้ครั้งเดียว <strong>{challenge.recovery}</strong></section>}<label>รหัส Authenticator 6 หลัก{!challenge.secret?' หรือรหัสกู้คืน':''}<input name="otp" required autoComplete="one-time-code" maxLength={32}/></label></>}
+ <label>รหัสผ่าน<span className="passfield"><input name="password" type="password" required minLength={mode==='login'?1:12} maxLength={128} autoComplete={mode==='login'?'current-password':'new-password'} placeholder={mode==='login'?'กรอกรหัสผ่าน':'อย่างน้อย 12 ตัวอักษร'}/></span></label>
+ {mode!=='login'&&<label>ยืนยันรหัสผ่าน<input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128}/></label>}
+ {challenge?.challenge==='email'&&<label>กรอกรหัส 8 หลักจากอีเมลภายใน 10 นาที<input type="password" name="emailCode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" required/></label>}
+ {challenge?.challenge==='totp'&&<>{challenge.secret&&<section style={{overflowWrap:'anywhere'}}><p>เพิ่มบัญชี Teamflow ในแอป Authenticator เลือกป้อนคีย์แบบอิงเวลา แล้วเก็บรหัสกู้คืนไว้ในที่ปลอดภัย</p><PrivateCopy value={challenge.secret} label="คัดลอกคีย์ไปยัง Authenticator"/><PrivateCopy value={challenge.recovery} label="คัดลอกรหัสกู้คืนใช้ครั้งเดียว"/></section>}<label>รหัส Authenticator 6 หลัก{!challenge.secret?' หรือรหัสกู้คืน':''}<input type="password" name="otp" required autoComplete="one-time-code" maxLength={32}/></label></>}
  {challenge&&<button type="button" onClick={()=>switchMode(mode)}>เริ่มใหม่</button>}
  {message&&<p role="alert" className="redtext">{message}</p>}
  <button type="submit" className="primary" disabled={busy}>{busy?'กำลังตรวจสอบ…':join?'สร้างบัญชีและเข้าใช้งาน':setup?'บันทึกรหัสผ่านและเข้าใช้งาน':'เข้าสู่ระบบ'}<ArrowRight/></button>

@@ -1,7 +1,9 @@
 "use client"
 import {useState} from 'react'
+import {useTemporaryCopy} from './private-copy'
 import {apiFetch} from './session'
 export default function Security({people}){
+ const [privateCopy,offer]=useTemporaryCopy()
  const [data,set]=useState(null)
  async function load(){
  try{const r=await apiFetch('/api/security');if(!r.ok)throw Error();set(await r.json())}catch{set({error:true})}
@@ -9,13 +11,14 @@ export default function Security({people}){
  const [note,N]=useState(''),[busy,B]=useState(false)
  async function request(action,person,email){
  if(busy)return
- B(true);N('')
+ B(true);N('');offer(null)
  try{
  const r=await apiFetch('/api/security',{method:'POST',headers:{'Content-Type':'application/json','x-teamflow':'security'},body:JSON.stringify({action,person,email})})
  if(!r.ok)throw Error()
  const v=await r.json()
- if(action==='email')window.alert(v.otp?'ส่งรหัส '+v.otp+' ไปยัง '+email+' ทางอีเมลเท่านั้น รหัสหมดอายุใน 10 นาที':'กรุณารอ 1 นาทีแล้วลองอีกครั้ง')
- else if(v.code)window.prompt('ส่งรหัสนี้ทางส่วนตัวให้สมาชิกนำไปพิมพ์ในแชต 1:1 กับบอต LINE ภายใน 10 นาที แล้วกดโหลดใหม่เพื่อตรวจสอบ',v.code)
+ if(action==='email'){if(v.otp)offer({value:v.otp,label:'คัดลอกรหัสเพื่อส่งทางอีเมลให้ '+email+' เท่านั้น'})
+ else N('กรุณารอ 1 นาทีแล้วลองอีกครั้ง')}
+ else if(v.code)offer({value:v.code,label:'คัดลอกรหัสผูก LINE สำหรับ '+people.find(p=>p.id===person)?.name+' · ให้ส่งแชตส่วนตัวถึงบอตภายใน 10 นาที'})
  await load()
  }catch{N('ทำรายการไม่สำเร็จ')}finally{B(false)}
  }
@@ -23,6 +26,7 @@ export default function Security({people}){
  <p>ผูก LINE ส่วนตัวเพื่อรับรหัสเข้าใบงาน ให้สมาชิกเพิ่มบอตเป็นเพื่อนก่อน ขอรหัสทีละคนและส่งให้เจ้าตัวเท่านั้น</p>
  {people.filter(p=>p.phone).map(p=><p key={p.id}>{p.name} · {data?.ids?.includes(p.id)?'ผูกแล้ว':'ยังไม่ผูก'} <button type="button" disabled={busy||!data?.ids} onClick={()=>request(data.ids.includes(p.id)?'remove':'pair',p.id)}>{data?.ids?.includes(p.id)?'ยกเลิกการผูก':'สร้างรหัสผูก LINE'}</button></p>)}
  <button type="button" disabled={busy} onClick={()=>{const email=window.prompt('อีเมลที่ต้องการยืนยัน กรณีไม่ได้ตั้งค่า Gmail อัตโนมัติ');if(email)request('email',null,email.trim())}}>ออกรหัสเพื่อส่งทางอีเมลด้วยตนเอง</button>
+ {privateCopy}
  {note&&<p>{note}</p>}
  <p>แสดง 50 รายการล่าสุด เก็บประวัติ 365 วัน สำเนาใบงานก่อนแก้ไขเก็บสูงสุด 7 วัน ไม่รวมไฟล์แนบ</p>
  {data?.review&&<details><summary>ทบทวนอายุการเก็บข้อมูล</summary>

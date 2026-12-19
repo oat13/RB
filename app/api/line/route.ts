@@ -5,7 +5,7 @@ import {config,seal,unseal,info,group,LineError} from './client'
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}})
 async function state(){
  const c=await config()
- return reply(c?{...await settings(),bot:c.bot,label:c.label,enabled:!!c.enabled,pending:!!c.candidate||!!c.gid&&!c.label,pair:c.until>Date.now()?c.pair:null}:{})
+ return reply(c?{...await settings(),bot:c.bot,label:c.label,enabled:!!c.enabled,pending:!!c.candidate||!!c.gid&&!c.label,pair:!!c.pair&&c.until>Date.now()}:{})
 }
 export async function GET(){
  if((await identity())?.level!=='owner')return reply({},403)
@@ -14,6 +14,10 @@ export async function GET(){
 export async function POST(req:Request){
  if((await identity())?.level!=='owner'||req.headers.get('x-teamflow')!=='line'||!req.headers.get('content-type')?.startsWith('application/json'))return reply({},403)
  const v=await req.json().catch(()=>null) as any,db=env.DB!
+ if(v?.action==='copyPair'){
+ const c=await config()
+ return c?.pair&&c.until>Date.now()?reply({code:c.pair}):reply({},410)
+ }
  if(v?.action==='disconnect'){
  if(v.forgetBot!==true)return reply({error:'กรุณาโหลดหน้าใหม่เพื่อเลือกยกเลิกเฉพาะกลุ่มหรือยกเลิกบอต'},409)
  await db.batch([db.prepare('DELETE FROM line_groups'),db.prepare('DELETE FROM line_setup WHERE id=1'),db.prepare("UPDATE line_delivery SET status='stopped' WHERE status IN ('phone','partial')")])

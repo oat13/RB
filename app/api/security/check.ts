@@ -29,7 +29,7 @@ export async function emailCheck(email:string,code:unknown){
  if(!url)return {challenge:'email',error:'ยังไม่ได้เชื่อม Gmail โปรดให้เจ้าของระบบส่งรหัสไปยังอีเมลที่สมัคร'}
  const otp=await generate(subject)
  if(!otp)return {challenge:'email',error:'ใช้รหัสที่ได้รับ หรือรอ 1 นาทีก่อนขอใหม่'}
- const ok=await invoke(url,{email,id:'verify-'+otp,level:'member',otp}).catch(()=>false)
+ const ok=await invoke(url,{email,id:'verify',level:'member',otp}).catch(()=>false)
  return ok?{challenge:'email'}:{error:'ส่งรหัสไม่สำเร็จ กรุณาตรวจการเชื่อมต่อ Gmail'}
 }
 type Factor={sealed:string,step:number,recovery:string}

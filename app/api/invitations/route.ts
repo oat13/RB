@@ -1,12 +1,12 @@
 import {endpoint,invoke} from '../gmail/mail'
 import {env} from 'cloudflare:workers'
-import {identity} from '../access/identity'
+import {identity,digest} from '../access/identity'
 
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}})
 export async function GET(){
  if((await identity())?.level!=='owner')return json({},403)
  const rows=await env.DB!.prepare('SELECT * FROM invitations ORDER BY created DESC').all()
- return json(rows.results)
+ return json(await Promise.all(rows.results.map(async row=>({...row,id:await digest(String(row.id))}))))
 }
 export async function POST(request:Request){
  const user=await identity()
@@ -15,7 +15,11 @@ export async function POST(request:Request){
  const body=await request.json().catch(()=>null) as any
  const db=env.DB!
  if(body?.action==='cancel'&&typeof body.id==='string'){
- const r=await db.prepare('DELETE FROM invitations WHERE id=?').bind(body.id).run()
+ const rows=await db.prepare('SELECT id FROM invitations').all<{id:string}>()
+ const matches=await Promise.all(rows.results.map(async row=>await digest(row.id)===body.id?row.id:null))
+ const id=matches.find(Boolean)
+ if(!id)return json({},404)
+ const r=await db.prepare('DELETE FROM invitations WHERE id=?').bind(id).run()
  return json({},r.meta.changes?200:404)
  }
  const email=typeof body?.email==='string'?body.email.trim().toLowerCase():''
@@ -36,5 +40,5 @@ export async function POST(request:Request){
  const ok=await invoke(url,{id,email,level:body.level}).catch(()=>false)
  const delivery=ok?'sent':'unknown'
  await db.prepare('UPDATE invitations SET delivery=? WHERE id=?').bind(delivery,id).run()
- return json({id,email,level:body.level,created,expires,person,delivery},ok?201:202)
+ return json({id:await digest(id),email,level:body.level,created,expires,person,delivery},ok?201:202)
 }

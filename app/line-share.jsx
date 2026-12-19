@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react'
 import {MessageCircle,Copy,Link2} from 'lucide-react'
 import {assignees} from './assignees.mjs'
 import {phone} from './phone.mjs'
+import {useTemporaryCopy} from './private-copy'
 import {apiFetch} from './session'
 export async function cardRequest(body){
  const r=await apiFetch('/api/card',{method:'POST',headers:{'x-teamflow':'card','Content-Type':'application/json'},body:JSON.stringify(body)})
@@ -13,10 +14,12 @@ export async function cardRequest(body){
 export function LineShare({task,people}){
  const [card,set]=useState(null),[busy,B]=useState(true),[notice,N]=useState('')
  const [other,chooseOther]=useState(false)
+ const [privateCopy,offer]=useTemporaryCopy()
  async function issue(p){
+ offer(null)
  B(true);N('')
  try{const v=await cardRequest({action:'otp',id:task.id,person:p.id})
- window.alert('รหัสสำหรับ '+p.name+' คือ '+v.otp+' ใช้ครั้งเดียวภายใน 10 นาที แจ้งทางโทรศัพท์หรือแชตส่วนตัวเท่านั้น ห้ามส่งลงกลุ่ม')
+ offer({value:v.otp,label:'คัดลอกรหัสส่วนตัวสำหรับ '+p.name+' · ห้ามส่งลงกลุ่ม'})
  }catch(e){N(e.message)}finally{B(false)}
  }
  const members=people.filter(p=>assignees(task).includes(p.id))
@@ -40,7 +43,7 @@ export function LineShare({task,people}){
  const due=task.due.split('-').reverse().join('/')
  const text=['📋 Teamflow · '+label,task.name,'กำหนดส่ง '+due,'กดลิงก์ เลือกชื่อ และกรอกเบอร์มือถือและรหัสจากหัวหน้าเพื่อบันทึกงาน',url].join('\n')
  async function copy(){
- try{await navigator.clipboard.writeText(url);N('คัดลอกลิงก์แล้ว')}catch{window.prompt('คัดลอกลิงก์ใบงาน',url)}
+ try{await navigator.clipboard.writeText(url);N('คัดลอกลิงก์แล้ว')}catch{N('โปรดอนุญาตการใช้คลิปบอร์ดแล้วลองใหม่')}
  }
  return <details className="lineshare">
  <summary><MessageCircle size={18}/>ส่งการ์ดใบงานผ่าน LINE</summary>
@@ -57,6 +60,7 @@ export function LineShare({task,people}){
  {card&&!card.group&&<small>เลือกกลุ่มในหน้าแก้ไขงานและบันทึกก่อนส่ง หรือให้เจ้าของตรวจสอบการเปิดส่ง</small>}
  {card?.group&&!other&&<button type="button" className="makecard" disabled={busy||!members.length} onClick={()=>run('send')}><MessageCircle size={18}/>ส่งการ์ดเข้ากลุ่ม {card.group.label}</button>}
  {!card&&!busy&&<button type="button" onClick={()=>run('status')}>โหลดข้อมูลใหม่</button>}
+ {privateCopy}
  {notice&&<p role="status">{notice}</p>}
  {url&&<div><small>แจ้งรหัสให้ผู้รับงานเป็นการส่วนตัว หลังตรวจสอบตัวตนแล้ว</small>{members.filter(p=>phone(p.phone)).map(p=><button key={p.id} disabled={busy} type="button" onClick={()=>issue(p)}>ออกรหัสให้ {p.name}</button>)}</div>}
  {url?<><div className="lineactions">{(other||!card.group)&&<a href={'https://line.me/R/share?text='+encodeURIComponent(text)} target="_blank" rel="noopener noreferrer"><MessageCircle size={18}/>เปิด LINE เพื่อแชร์ลิงก์</a>}

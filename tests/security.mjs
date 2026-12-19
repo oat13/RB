@@ -2,10 +2,11 @@ import {Miniflare} from 'miniflare'
 import {TOTP} from 'otpauth'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import {createHmac,createHash,createCipheriv,randomBytes} from 'node:crypto'
 import {mediaType} from '../app/api/security/upload.mjs'
 const modules=Object.fromEntries(fs.readdirSync('dist/server',{recursive:true}).filter(f=>f.endsWith('.js')).map(f=>[f,{type:'esm',contents:fs.readFileSync('dist/server/'+f,'utf8')}]))
 const fixtureKey=crypto.randomUUID()
-const mf=new Miniflare({workers:[{config:{name:'test',manifest:{mainModule:'index.js',modules},compatibilityDate:'2026-12-10',compatibilityFlags:['nodejs_compat'],env:{DB:{type:'d1',id:'test-db'},BUCKET:{type:'r2',name:'test-bucket'},INVITE_SIGNING_KEY:{type:'text',value:fixtureKey}}}}]})
+const mf=new Miniflare({workers:[{config:{name:'test',manifest:{mainModule:'index.js',modules},compatibilityDate:'2026-12-10',compatibilityFlags:['nodejs_compat'],env:{DB:{type:'d1',id:'test-db'},BUCKET:{type:'r2',name:'test-bucket'},OWNER_EMAIL_HASH:{type:'text',value:'0'.repeat(64)},INVITE_SIGNING_KEY:{type:'text',value:fixtureKey}}}}]})
 try{
 const db=await mf.getD1Database('DB')
 for(const file of fs.readdirSync('drizzle').filter(s=>s.endsWith('.sql')).sort()){
@@ -15,7 +16,7 @@ const call=async(route,token='',body,kind='',status=200)=>{
  const payload=body instanceof FormData?new Response(body):null
  const r=await mf.dispatchFetch('https://example.org/api/'+route,{method:body?'POST':'GET',headers:{'x-teamflow-session':token,'x-teamflow':kind,...(payload?{'content-type':payload.headers.get('content-type')}:body?{'content-type':'application/json'}:{})},body:payload?new Uint8Array(await payload.arrayBuffer()):JSON.stringify(body)})
  const raw=await r.text()
- assert.equal(r.status,status,route+' '+r.status+' '+(r.status===200?'':raw.slice(0,160)))
+ assert.equal(r.status,status,route+' '+r.status)
  assert.match(r.headers.get('cache-control')||'',/no-store/)
  return raw&&JSON.parse(raw)
 }
@@ -42,6 +43,24 @@ async function account(name,level){
 }
 const boss=await account('manager','lead'),worker=await account('worker','member'),other=await account('other','member')
 console.log('OK signup, MFA enrollment, replay rejection, member login')
+const sample=await call('gmail',boss.token,{action:'script'})
+const hmac=(key,msg)=>createHmac('sha256',key).update(msg).digest('hex')
+const mailKey=hmac(fixtureKey,'Teamflow Gmail relay v2')
+assert.ok(!sample.code.includes(fixtureKey)&&!sample.code.includes(mailKey)&&!sample.code.includes(hmac(fixtureKey,'Teamflow Gmail relay v1')))
+assert.ok(sample.code.includes('/api/gmail/verify'))
+const payload=JSON.stringify({time:Date.now(),nonce:crypto.randomUUID()})
+const signature=hmac(mailKey,payload)
+await db.prepare('insert into challenges values(?,?,?,0)').bind('gmail:'+createHash('sha256').update(signature).digest('hex'),'',Date.now()+60000).run()
+const verified=await call('gmail/verify','',{payload,signature})
+assert.ok(verified.proof===hmac(mailKey,'ack:'+signature))
+await call('gmail/verify','',{payload,signature},'',403)
+const inviteId=crypto.randomUUID()
+await db.prepare('insert into invitations(email,id,level,created,expires) values(?,?,?,?,?)').bind('invite@example.org',inviteId,'member',Date.now(),Date.now()+60000).run()
+const pending=await call('invitations',boss.token)
+assert.ok(pending.length===1&&!JSON.stringify(pending).includes(inviteId))
+await call('invitations',boss.token,{action:'cancel',id:pending[0].id})
+assert.equal((await call('invitations',boss.token)).length,0)
+console.log('OK key-free Gmail template, one-time verification and redacted invitations')
 const email='new@example.org'
 const registration={action:'signup',email,password,firstName:'Test',lastName:'User'}
 assert.equal((await call('register','',registration,'auth',403)).challenge,'email')
@@ -52,11 +71,16 @@ const board={demo:false,next:3,people:[{id:1,accountId:worker.uid,name:'A',phone
 await db.prepare('insert into board(id,revision,content) values(1,1,?)').bind(JSON.stringify(board)).run()
 assert.equal(JSON.parse((await call('board',worker.token)).content).tasks.length,1)
 const pair=await call('security',boss.token,{action:'pair',person:1},'security')
-const {createCipheriv,createHash,createHmac,randomBytes}=await import('node:crypto')
+
 const iv=randomBytes(12),key=createHash('sha256').update('teamflow-line-v1:'+fixtureKey).digest()
 const cipher=createCipheriv('aes-256-gcm',key,iv),secret=crypto.randomUUID()
 const sealed=iv.toString('base64')+'.'+Buffer.concat([cipher.update(JSON.stringify({token:'mock',secret})),cipher.final(),cipher.getAuthTag()]).toString('base64')
 await db.prepare('insert into line_setup(id,bot,sealed,enabled) values(1,?,?,0)').bind('test',sealed).run()
+const pairCode=crypto.randomUUID()
+await db.prepare('update line_setup set pair=?,until=? where id=1').bind(pairCode,Date.now()+60000).run()
+const status=await call('line',boss.token)
+assert.ok(status.pair===true&&!JSON.stringify(status).includes(pairCode))
+assert.ok((await call('line',boss.token,{action:'copyPair'},'line')).code===pairCode)
 const body=JSON.stringify({events:[{type:'message',source:{type:'user',userId:'U'+'a'.repeat(32)},message:{type:'text',text:pair.code}}]})
 const hook=await mf.dispatchFetch('https://example.org/api/line/webhook',{method:'POST',headers:{'x-line-signature':createHmac('sha256',secret).update(body).digest('base64')},body})
 assert.equal(hook.status,200)
