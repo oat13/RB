@@ -1,0 +1,1 @@
+ALTER TABLE `line_setup` ADD `candidate` text;
