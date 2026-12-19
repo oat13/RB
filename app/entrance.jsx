@@ -5,9 +5,11 @@ import {remember,apiFetch} from './session'
 export default function Entrance({error,retry}){
  const [mode,change]=useState('login'),[busy,B]=useState(false),[message,M]=useState(''),[visible,V]=useState(false)
  const [legacy,L]=useState(''),[invite,I]=useState('')
+ const [challenge,C]=useState(null)
  const join=mode==='signup',setup=mode==='setup'
  useEffect(()=>{
  const id=new URLSearchParams(location.hash.slice(1)).get('invite')
+ if(id?.startsWith('verify-')){M('รหัสยืนยัน '+id.slice(7)+' กรุณากรอกในหน้าเดิม');return}
  if(id){I(id);change('signup')}
  let active=true
  apiFetch('/api/register').then(r=>r.json()).then(v=>{
@@ -25,14 +27,16 @@ export default function Entrance({error,retry}){
  delete values.confirm
  B(true);M('')
  try{
- const res=await apiFetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json','x-teamflow':'auth'},body:JSON.stringify({...values,action:mode,invite})})
+ const res=await apiFetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json','x-teamflow':'auth'},body:JSON.stringify({...values,action:mode,invite,ticket:challenge?.ticket})})
  const result=await res.json()
+ if(result.login){switchMode('login');I('');history.replaceState(null,'',location.pathname);M('บันทึกแล้ว กรุณาเข้าสู่ระบบเพื่อยืนยันตัวตน');return}
+ if(result.challenge){C(prev=>result.ticket?result:{...prev,...result});M(result.error||'');return}
  if(!res.ok||!result.token){M(result.error||'ดำเนินการไม่สำเร็จ กรุณาลองอีกครั้ง');return}
  try{remember(result.token)}catch{return M('โปรดอนุญาตให้เบราว์เซอร์จัดเก็บข้อมูลของเว็บไซต์นี้')}
  location.replace('/')
  }catch{M('เชื่อมต่อระบบไม่ได้ กรุณาลองอีกครั้ง')}finally{B(false)}
  }
- function switchMode(mode){change(mode);M('');V(false)}
+ function switchMode(mode){C(null);change(mode);M('');V(false)}
  return <main className="entrance"><article className="joincard">
  <strong><i><Layers/></i>Teamflow</strong>
  {!error?<p role="status">กำลังตรวจสอบบัญชี…</p>:error!=='signin'?<><p>{error}</p><button onClick={retry}>ลองอีกครั้ง</button></>:<>
@@ -45,6 +49,9 @@ export default function Entrance({error,retry}){
  <label>อีเมล<input name="email" type="email" autoComplete="username" required maxLength={254} readOnly={setup} defaultValue={setup?legacy:''} placeholder="name@example.com"/></label>
  <label>รหัสผ่าน<span className="passfield"><input name="password" type={visible?'text':'password'} required minLength={mode==='login'?1:12} maxLength={128} autoComplete={mode==='login'?'current-password':'new-password'} placeholder={mode==='login'?'กรอกรหัสผ่าน':'อย่างน้อย 12 ตัวอักษร'}/><button type="button" aria-label={visible?'ซ่อนรหัสผ่าน':'แสดงรหัสผ่าน'} aria-pressed={visible} onClick={()=>V(!visible)}>{visible?<EyeOff/>:<Eye/>}</button></span></label>
  {mode!=='login'&&<label>ยืนยันรหัสผ่าน<input name="confirm" type={visible?'text':'password'} autoComplete="new-password" required minLength={12} maxLength={128}/></label>}
+ {challenge?.challenge==='email'&&<label>กรอกรหัส 8 หลักจากอีเมลภายใน 10 นาที<input name="emailCode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" required/></label>}
+ {challenge?.challenge==='totp'&&<>{challenge.secret&&<section style={{overflowWrap:'anywhere'}}><p>เพิ่มบัญชี Teamflow ในแอป Authenticator เลือกป้อนคีย์แบบอิงเวลา แล้วเก็บรหัสกู้คืนไว้ในที่ปลอดภัย</p>คีย์ตั้งค่า <strong>{challenge.secret}</strong><br/>รหัสกู้คืนใช้ครั้งเดียว <strong>{challenge.recovery}</strong></section>}<label>รหัส Authenticator 6 หลัก{!challenge.secret?' หรือรหัสกู้คืน':''}<input name="otp" required autoComplete="one-time-code" maxLength={32}/></label></>}
+ {challenge&&<button type="button" onClick={()=>switchMode(mode)}>เริ่มใหม่</button>}
  {message&&<p role="alert" className="redtext">{message}</p>}
  <button type="submit" className="primary" disabled={busy}>{busy?'กำลังตรวจสอบ…':join?'สร้างบัญชีและเข้าใช้งาน':setup?'บันทึกรหัสผ่านและเข้าใช้งาน':'เข้าสู่ระบบ'}<ArrowRight/></button>
  </form>

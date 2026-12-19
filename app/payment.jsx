@@ -77,6 +77,8 @@ export function Payment({group:g,report,revision,commit,history}){
  <div className="line payleft"><span>คงค้างในงวดหลังจ่าย</span><b>{cash(g.sum.due-amount)} บาท</b></div>
  <label>วันที่จ่าย<input type="date" name="date" required max={today} defaultValue={today}/></label>
  <p className="help">บันทึกเมื่อโอนเงินจริงแล้วเท่านั้น ระบบหักเฉพาะยอดที่เลือกและไม่ได้โอนเงินจริงจากแอป</p></>:records.filter(p=>p.id===edit.id).map(p=><p key={p.id}>รายการวันที่ {fmt(p.date)} จำนวน {cash(p.amount)} บาท<br/>{edit.action==='void'?'ยอดทั้งรายการจะกลับไปค้างจ่ายหรือรออนุมัติตามสถานะใบงาน รวมถึงส่วนที่อยู่นอกช่วงที่เลือก ประวัติและสลิปจะยังอยู่':''}</p>)}
+ <label>ยืนยันรหัสผ่านของคุณ<input type="password" name="password" autoComplete="current-password" required maxLength={128}/></label>
+ {edit.action==='void'&&<label>เหตุผลยกเลิกการจ่าย<input name="reason" required maxLength={300}/></label>}
  {edit.action!=='void'&&<label>สลิปโอนเงิน {edit.action==='pay'?'(แนบภายหลังได้)':''}<input type="file" name="file" accept="image/jpeg,image/png,application/pdf" required={edit.action==='attach'}/><small>JPG, PNG หรือ PDF ไม่เกิน 8 MB</small></label>}
  {edit.revision!==revision&&<p className="redtext">มีข้อมูลใหม่ กรุณาปิดหน้าต่างนี้แล้วตรวจยอดอีกครั้ง</p>}
  {error&&<p role="alert" className="redtext">{error}</p>}

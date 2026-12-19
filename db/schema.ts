@@ -24,3 +24,8 @@ export const lineDelivery=sqliteTable('line_delivery',{
 export const lineGroups=sqliteTable('line_groups',{
  gid:text().primaryKey(),key:text().notNull().unique(),label:text().notNull(),legacy:integer().notNull().default(0)
 })
+export const factors=sqliteTable('factors',{uid:text().primaryKey(),sealed:text().notNull(),step:integer().notNull(),recovery:text().notNull()})
+export const challenges=sqliteTable('challenges',{subject:text().primaryKey(),proof:text().notNull(),expires:integer().notNull(),tries:integer().notNull()})
+export const history=sqliteTable('history',{id:integer().primaryKey(),stamp:integer().notNull(),actor:text().notNull(),action:text().notNull(),detail:text().notNull()})
+export const snapshots=sqliteTable('snapshots',{revision:integer().primaryKey(),stamp:integer().notNull(),content:text().notNull()})
+export const directLine=sqliteTable('direct_line',{person:integer().primaryKey(),binding:text().notNull(),pair:text().unique(),expires:integer().notNull(),recipient:text(),peer:text().unique()})

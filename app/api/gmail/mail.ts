@@ -13,7 +13,7 @@ async function relayKey(){
 export async function endpoint(){
  return env.DB!.prepare('SELECT endpoint FROM gmail WHERE id=1').first<string>('endpoint')
 }
-export async function invoke(url:string,invitation?:{email:string,level:string,id:string}){
+export async function invoke(url:string,invitation?:{email:string,level:string,id:string,otp?:string}){
  if(!/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{15,240}\/exec$/.test(url))return false
  const payload=JSON.stringify({time:Date.now(),nonce:crypto.randomUUID(),...invitation})
  const signature=await sign(await relayKey(),payload)
@@ -46,7 +46,9 @@ function doPost(e) {
     const cache=CacheService.getScriptCache();
     if(cache.get(data.nonce)) throw Error('Already processed');
     cache.put(data.nonce,'1',300);
-    if(data.email){
+    if(data.email && data.otp){
+      MailApp.sendEmail({to:data.email,subject:'ยืนยันอีเมล Teamflow',body:'รหัสยืนยันของคุณ '+data.otp+' ใช้ได้ 10 นาที ห้ามส่งต่อรหัสนี้',name:'Teamflow'});
+    } else if(data.email){
       const lead=data.level==='lead';
       const link='${origin}'+(lead?'/':'/jobs')+'#invite='+encodeURIComponent(data.id);
       const lines=['สวัสดีครับ','คุณได้รับเชิญเข้าร่วม Teamflow ในฐานะ'+(lead?'หัวหน้า':'สมาชิกทั่วไป'),

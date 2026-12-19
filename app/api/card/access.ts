@@ -27,7 +27,7 @@ export async function fieldIdentity(){
  const user=await identity()
  return user?{...user,card:null}:null
  }
- if(!/^card\.[0-9a-f]{64}$/.test(token))return null
+ if(!/^card\.v3\.[0-9a-f]{64}$/.test(token))return null
  const uid=await env.DB!.prepare('SELECT uid FROM sessions WHERE digest=? AND expires>?').bind(await digest(token),Date.now()).first<string>('uid')
  if(!uid||!uid.startsWith('card:'))return null
  const [,code,id]=uid.split(':')

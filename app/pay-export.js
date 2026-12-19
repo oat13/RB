@@ -7,7 +7,7 @@ const title=r=>(r.demo?'[ข้อมูลตัวอย่าง] ':'')+(r.pe
 const wrap=(s,n)=>Array.from(String(s||'').split('\n')).reduce((v,t)=>v+Math.max(1,Math.ceil(t.length/n)),0)
 const amountFormat='#,##0.00;[Red](#,##0.00);0.00'
 async function excel(r){
- const Excel=(await import('exceljs')).default
+ const Excel=(await import('exceljs/dist/exceljs.min.js')).default
  const wb=new Excel.Workbook()
  wb.creator='Teamflow'
  const summary=wb.addWorksheet('สรุปค่าแรง'),detail=wb.addWorksheet('รายละเอียดงาน')

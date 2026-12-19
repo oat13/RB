@@ -1,3 +1,4 @@
+import {save} from '../security/history'
 import {addWorker} from '../../extra-worker.mjs'
 import {changeAttendance} from '../../attendance.mjs'
 import {signature} from '../card/access'
@@ -76,7 +77,7 @@ export async function POST(request:Request){
  if(new TextEncoder().encode(content).length>1800000)return fail('ข้อมูลเกินพื้นที่จัดเก็บ',413)
  const update=db.prepare('update board set content=?, revision=revision+1 where id=1 and revision=?').bind(content,revision)
  // Update only the current card, in the same transaction as the attendance change.
- const result=oldTeam?(await db.batch([update,db.prepare('UPDATE job_cards SET team=? WHERE task=? AND team=? AND changes()=1').bind(await signature(board,t),id,oldTeam)]))[0]:await update.run()
+ const result=await save(update,user.email,action,revision,raw,board,{id},oldTeam?[db.prepare('UPDATE job_cards SET team=? WHERE task=? AND team=? AND changes()=1').bind(await signature(board,t),id,oldTeam)]:[])
  if(!result.meta.changes)return conflict()
  return reply({board:member?assigned(board,user.uid):board,revision:revision+1})
 }

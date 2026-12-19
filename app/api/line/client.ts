@@ -40,7 +40,7 @@ export async function group(token:string,gid:string){
 }
 export async function push(token:string,to:string,task:any,code:string,key:string,names:string[]){
  const label='TF-'+String(task.id).padStart(3,'0')
- const uri='https://teamflow-th-87125.sappy-vine-6441.chatgpt.site/line?c='+code
+ const uri='https://teamflow-th-87125.sappy-vine-6441.chatgpt.site/line#c='+code
  const field=(title:string,value:string)=>({type:'box',layout:'vertical',spacing:'xs',contents:[
  {type:'text',text:title,size:'xs',weight:'bold',color:'#087B50'},
  {type:'text',text:value||'ไม่ได้ระบุ',size:'sm',wrap:true,color:'#142F56'}]})

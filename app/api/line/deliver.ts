@@ -39,6 +39,7 @@ export async function deliver(board:any,previous:any,revision:number){
 }
 export const destination=(c:Config)=>digest(JSON.stringify([c.gid,c.label,c.groupKey]))
 export async function sendCard(board:any,t:any,revision:number,c:Config,token:string,manual?:{previous:string,code?:string,expires?:number}){
+ if(!c.gid)return null
  const db=env.DB!
  const who=roster(board,t)
  const team=await signature(board,t),now=Date.now(),key=crypto.randomUUID()

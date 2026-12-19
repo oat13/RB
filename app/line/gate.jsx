@@ -7,7 +7,7 @@ import App from '../page'
 export default function Gate(){
  const [info,set]=useState(null),[error,E]=useState(''),[entered,enter]=useState(false),[busy,B]=useState(false)
  useEffect(()=>{
- const params=new URLSearchParams(location.search),code=params.get('c')
+ const params=new URLSearchParams(location.hash.startsWith('#c=')?location.hash.slice(1):location.search),code=params.get('c')
  cardRequest({action:'list',code}).then(v=>set({...v,code,submit:params.get('submit')==='1'})).catch(e=>E(e.message))
  },[])
  async function submit(e){
@@ -16,7 +16,11 @@ export default function Gate(){
  B(true);E('')
  const f=new FormData(e.currentTarget)
  try{
- const {token}=await cardRequest({action:'enter',code:info.code,person:Number(f.get('person')),mobile:f.get('mobile')})
+ if(e.nativeEvent.submitter?.value==='request'){
+ await cardRequest({action:'requestOtp',code:info.code,person:Number(f.get('person')),mobile:f.get('mobile')})
+ E('ส่งรหัสไปยัง LINE ส่วนตัวแล้ว ตรวจแชตกับบอต Teamflow');return
+ }
+ const {token}=await cardRequest({action:'enter',code:info.code,person:Number(f.get('person')),mobile:f.get('mobile'),otp:f.get('otp')})
  enterCard(token);enter(true)
  }catch(e){E(e.message)}finally{B(false)}
  }
@@ -28,6 +32,8 @@ export default function Gate(){
  <p>เลือกชื่อของคุณ แล้วกรอกเบอร์มือถือที่แจ้งไว้กับหัวหน้า</p>
  <label>ผู้รับงาน<select required name="person" defaultValue=""><option disabled value="">เลือกชื่อของคุณ</option>{info.people.map((p,i)=><option key={p.id} value={p.id}>{p.name}{info.people.filter(x=>x.name===p.name).length>1?' · คนที่ '+(i+1):''}</option>)}</select></label>
  <label>เบอร์มือถือ<input required type="tel" name="mobile" inputMode="tel" autoComplete="tel" placeholder="08X XXX XXXX" maxLength={20}/></label>
+ <button type="submit" formNoValidate value="request" disabled={busy}>รับรหัสทาง LINE ส่วนตัว</button>
+ <label>รหัสจาก LINE ส่วนตัวหรือหัวหน้า<input required name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" placeholder="รหัส 8 หลัก ใช้ได้ 10 นาที"/></label>
  <button type="submit" disabled={busy} className="primary"><ClipboardCheck/>{busy?'กำลังตรวจสอบ…':info.submit?'ตรวจสอบและส่งงาน':'เปิดใบงาน'}</button>
  <small>ไม่พบชื่อของคุณ? ให้หัวหน้าตรวจสอบผู้รับงานและเบอร์มือถือ แล้วส่งลิงก์ใหม่</small>
  </form>:!error&&<p>กำลังตรวจสอบลิงก์…</p>}

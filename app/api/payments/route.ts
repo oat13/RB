@@ -1,3 +1,6 @@
+import {mediaType} from '../security/upload.mjs'
+import {save} from '../security/history'
+import {recheck} from '../security/password'
 import {proof} from './review'
 import {ownPayments} from '../my-pay/personal'
 import {env} from 'cloudflare:workers'
@@ -5,7 +8,6 @@ import {identity} from '../access/identity'
 import {approved,balance,paidIndex} from '../../settlement.mjs'
 import {stamp} from '../../labor.mjs'
 const fail=(error:string,status=400)=>Response.json({error},{status,headers:{'Cache-Control':'private, no-store'}})
-const canManage=async()=>['owner','lead'].includes((await identity())?.level||'')
 const valid=(v:string)=>/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v
 const conflict=()=>fail('ข้อมูลเปลี่ยนแปลง กรุณาโหลดหน้าใหม่และตรวจยอดก่อนบันทึกอีกครั้ง',409)
 export async function GET(r:Request){
@@ -24,11 +26,15 @@ export async function GET(r:Request){
  return new Response(file.body,{headers:{...(review?{'X-Review-Proof':review}:{}),'Content-Type':file.httpMetadata?.contentType||'application/octet-stream','Cache-Control':'private, no-store','Content-Security-Policy':"sandbox; default-src 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}})
 }
 export async function POST(r:Request){
- if(!await canManage())return fail('ไม่มีสิทธิ์บันทึกการจ่าย',403)
+ const user=await identity()
+ if(!user||user.level==='member')return fail('ไม่มีสิทธิ์บันทึกการจ่าย',403)
  if(r.headers.get('x-teamflow')!=='payment'||!r.headers.get('content-type')?.startsWith('multipart/form-data'))return fail('รูปแบบไม่ถูกต้อง')
  if(Number(r.headers.get('content-length'))>8500000)return fail('สลิปต้องไม่เกิน 8 MB')
  const form=await r.formData()
  const field=(k:string)=>String(form.get(k)??'')
+ if(!await recheck(user.uid,field('password')))return fail('รหัสผ่านไม่ถูกต้องหรือยืนยันบ่อยเกินไป กรุณาลองใหม่ภายหลัง',403)
+ const reason=field('reason').trim()
+ if(field('action')==='void'&&(!reason||reason.length>300))return fail('กรุณาระบุเหตุผลยกเลิกการจ่าย')
  const revision=Number(field('revision')),db=env.DB!
  const raw=await db.prepare('select content from board where id=1 and revision=?').bind(revision).first<string>('content')
  if(!raw)return conflict()
@@ -66,8 +72,7 @@ export async function POST(r:Request){
  if(file instanceof File&&action!=='void'){
  if(!file.size||file.size>8388608)return fail('ขนาดสลิปต้องไม่เกิน 8 MB')
  const bytes=new Uint8Array(await file.arrayBuffer())
- const sig=(v:number[])=>v.every((n,i)=>bytes[i]===n)
- const type=sig([255,216,255])?'image/jpeg':sig([137,80,78,71,13,10,26,10])?'image/png':sig([37,80,68,70,45])?'application/pdf':''
+ const type=mediaType(bytes)
  if(!type)return fail('รองรับสลิป JPG, PNG หรือ PDF')
  entry.slip=crypto.randomUUID()
  key='payroll/'+entry.slip
@@ -75,7 +80,7 @@ export async function POST(r:Request){
  }
  const content=JSON.stringify(board)
  if(new TextEncoder().encode(content).length>1800000){if(key)await env.BUCKET!.delete(key);return fail('ข้อมูลเกินขนาดที่บันทึกได้')}
- const result=await db.prepare('update board set content=?,revision=revision+1 where id=1 and revision=?').bind(content,revision).run()
+ const result=await save(db.prepare('update board set content=?,revision=revision+1 where id=1 and revision=?').bind(content,revision),user.email,action,revision,raw,board,{id:entry.id,reason:action==='void'?reason:''})
  if(!result.meta.changes){if(key)await env.BUCKET!.delete(key);return conflict()}
  return Response.json({board,revision:revision+1},{headers:{'Cache-Control':'private, no-store'}})
 }

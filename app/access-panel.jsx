@@ -1,4 +1,5 @@
 "use client"
+import Security from './security'
 import LineSetup from './line-setup'
 import {apiFetch} from './session'
 import {assignees} from './assignees.mjs'
@@ -62,6 +63,7 @@ export default function AccessPanel({account,data,save,busy,refreshBoard}){
  const key=['owner','lead','member'][i]
  return <article key={key}><i className={['purple','blue','green'][i]}><Icon size={21}/></i><div><b>{titles[key]}</b><p>{permissions[key]}</p></div></article>
  })}</div>
+ {owner&&<Security people={data.people}/>}
  {owner&&<LineSetup/>}
  {owner&&<Invite refresh={rows} people={data.demo?[]:data.people}/>}
  <div className="panel">

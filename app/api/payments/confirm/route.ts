@@ -1,3 +1,4 @@
+import {save} from '../../security/history'
 import {env} from 'cloudflare:workers'
 import {identity} from '../../access/identity'
 import {ownPayments} from '../../my-pay/personal'
@@ -21,7 +22,7 @@ export async function POST(request:Request){
  payment.confirmedBy=user.uid
  const content=JSON.stringify(board)
  if(new TextEncoder().encode(content).length>1800000)return json({},413)
- const saved=await env.DB!.prepare('update board set content=?,revision=revision+1 where id=1 and revision=?').bind(content,row.revision).run()
+ const saved=await save(env.DB!.prepare('update board set content=?,revision=revision+1 where id=1 and revision=?').bind(content,row.revision),user.email,'ยืนยันรับเงิน',row.revision,row.content,board,{id:body.id})
  if(saved.meta.changes)return json({confirmedAt:payment.confirmedAt})
  }
  return json({},409)

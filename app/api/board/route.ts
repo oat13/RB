@@ -1,3 +1,4 @@
+import {save} from '../security/history'
 import {validateGroups} from '../line/groups'
 import {deliver} from '../line/deliver'
 import {enforceReview} from '../../approval.mjs'
@@ -73,7 +74,7 @@ export async function POST(r:Request){
  const links=board.people.map((p:any)=>p.accountId).filter(Boolean)
  if(new Set(links).size!==links.length)return new Response(null,{status:400})
  const keep=keys(content)
- const result=await (user.card?env.DB!.prepare('update board set content=?,revision=revision+1 where id=1 and revision=? and exists(select 1 from job_cards where task=? and code=? and expires>?)').bind(content,revision,user.card.task,user.card.code,Date.now()):revision===0?env.DB!.prepare("insert or ignore into board values(1,1,?)").bind(content):env.DB!.prepare("update board set content=?,revision=revision+1 where id=1 and revision=?").bind(content,revision)).run()
+ const result=await save(user.card?env.DB!.prepare('update board set content=?,revision=revision+1 where id=1 and revision=? and exists(select 1 from job_cards where task=? and code=? and expires>?)').bind(content,revision,user.card.task,user.card.code,Date.now()):revision===0?env.DB!.prepare("insert or ignore into board values(1,1,?)").bind(content):env.DB!.prepare("update board set content=?,revision=revision+1 where id=1 and revision=?").bind(content,revision),user.card?'LINE #'+user.card.person:user.email,submitId?'ส่งงาน':'บันทึกงาน',revision,old,board)
  if(result.meta.changes&&old){
  if(board.demo===false&&JSON.parse(old).demo===true&&!board.tasks.length&&!board.people.length){
  const slips=(JSON.parse(old).payments||[]).filter((p:any)=>p.slip).map((p:any)=>'payroll/'+p.slip)

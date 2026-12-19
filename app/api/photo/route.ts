@@ -1,3 +1,4 @@
+import {mediaType} from '../security/upload.mjs'
 import {myTasks} from '../board/scope'
 import {fieldIdentity} from '../card/access'
 import {env} from 'cloudflare:workers'
@@ -8,7 +9,7 @@ export async function POST(request:Request){
  const task=request.headers.get('x-task-id')||''
  if(user.level==='member'&&!(await myTasks(user.uid,user.card)).some((t:any)=>String(t.id)===task))return new Response(null,{status:403})
  const bytes=new Uint8Array(await request.arrayBuffer())
- if(bytes.length>5000000||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return new Response(null,{status:400})
+ if(bytes.length>5000000||mediaType(bytes)!=='image/jpeg')return new Response(null,{status:400})
  const key=crypto.randomUUID()
  await env.BUCKET!.put('evidence/'+key,bytes,{customMetadata:{uploader:user.uid,task},httpMetadata:{contentType:'image/jpeg'}})
  return Response.json({key})

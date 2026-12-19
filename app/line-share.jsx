@@ -13,6 +13,12 @@ export async function cardRequest(body){
 export function LineShare({task,people}){
  const [card,set]=useState(null),[busy,B]=useState(true),[notice,N]=useState('')
  const [other,chooseOther]=useState(false)
+ async function issue(p){
+ B(true);N('')
+ try{const v=await cardRequest({action:'otp',id:task.id,person:p.id})
+ window.alert('รหัสสำหรับ '+p.name+' คือ '+v.otp+' ใช้ครั้งเดียวภายใน 10 นาที แจ้งทางโทรศัพท์หรือแชตส่วนตัวเท่านั้น ห้ามส่งลงกลุ่ม')
+ }catch(e){N(e.message)}finally{B(false)}
+ }
  const members=people.filter(p=>assignees(task).includes(p.id))
  const missing=members.filter(p=>!phone(p.phone))
  async function run(action){
@@ -29,10 +35,10 @@ export function LineShare({task,people}){
  catch(e){N(e.message);if(action==='send')set(null)}finally{B(false)}
  }
  useEffect(()=>{run('status')},[task.id])
- const url=card?.code?location.origin+'/line?c='+card.code:''
+ const url=card?.code?location.origin+'/line#c='+card.code:''
  const label='TF-'+String(task.id).padStart(3,'0')
  const due=task.due.split('-').reverse().join('/')
- const text=['📋 Teamflow · '+label,task.name,'กำหนดส่ง '+due,'กดลิงก์ เลือกชื่อ และกรอกเบอร์มือถือเพื่อบันทึกงาน',url].join('\n')
+ const text=['📋 Teamflow · '+label,task.name,'กำหนดส่ง '+due,'กดลิงก์ เลือกชื่อ และกรอกเบอร์มือถือและรหัสจากหัวหน้าเพื่อบันทึกงาน',url].join('\n')
  async function copy(){
  try{await navigator.clipboard.writeText(url);N('คัดลอกลิงก์แล้ว')}catch{window.prompt('คัดลอกลิงก์ใบงาน',url)}
  }
@@ -52,6 +58,7 @@ export function LineShare({task,people}){
  {card?.group&&!other&&<button type="button" className="makecard" disabled={busy||!members.length} onClick={()=>run('send')}><MessageCircle size={18}/>ส่งการ์ดเข้ากลุ่ม {card.group.label}</button>}
  {!card&&!busy&&<button type="button" onClick={()=>run('status')}>โหลดข้อมูลใหม่</button>}
  {notice&&<p role="status">{notice}</p>}
+ {url&&<div><small>แจ้งรหัสให้ผู้รับงานเป็นการส่วนตัว หลังตรวจสอบตัวตนแล้ว</small>{members.filter(p=>phone(p.phone)).map(p=><button key={p.id} disabled={busy} type="button" onClick={()=>issue(p)}>ออกรหัสให้ {p.name}</button>)}</div>}
  {url?<><div className="lineactions">{(other||!card.group)&&<a href={'https://line.me/R/share?text='+encodeURIComponent(text)} target="_blank" rel="noopener noreferrer"><MessageCircle size={18}/>เปิด LINE เพื่อแชร์ลิงก์</a>}
  <button type="button" onClick={copy}><Copy/>คัดลอกลิงก์</button>
  <button type="button" className="redtext" disabled={busy} onClick={()=>run('revoke')}>ยกเลิกลิงก์</button></div>
