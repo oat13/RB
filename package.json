@@ -6,7 +6,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "test": "node tests/secrets.mjs && node tests/security.mjs && node tests/reports.mjs",
+    "test": "node tests/secrets.mjs && node tests/security.mjs && node tests/reports.mjs && node tests/work-order.mjs && node tests/order-excel.mjs && node tests/intents.mjs && node tests/booking.mjs",
     "install:ci": "node scripts/install-ci.mjs",
     "dev": "node scripts/run-framework.mjs dev",
     "build": "node scripts/run-framework.mjs build",
@@ -30,7 +30,10 @@
     "next": "^16.5.3",
     "next-themes": "^0.4.6",
     "otpauth": "^9.6.0",
+    "pdfjs-dist": "6.5.438",
+    "pdfkit": "^0.17.2",
     "pdfmake": "^0.2.20",
+    "qrcode-generator": "^2.0.4",
     "radix-ui": "^1.6.7",
     "react": "^19.3.1",
     "react-day-picker": "^10.0.1",
@@ -56,6 +59,7 @@
     "eslint": "9.39.4",
     "eslint-config-next": "16.3.4",
     "json-rpc-2.0": "1.7.1",
+    "jsqr": "^1.4.0",
     "miniflare": "^5.20261210.1",
     "raw-body": "3.0.2",
     "react-server-dom-webpack": "^19.3.1",

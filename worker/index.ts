@@ -27,7 +27,7 @@ const worker = {
     if (url.pathname.startsWith('/api/') && !['GET','HEAD'].includes(request.method)) {
       const origin = request.headers.get('Origin');
       if (origin && origin !== url.origin) return new Response(null,{status:403});
-      if (Number(request.headers.get('Content-Length')) > 8500000) return new Response(null,{status:413});
+      if (Number(request.headers.get('Content-Length')) > (url.pathname==='/api/work-order'?24000000:8500000)) return new Response(null,{status:413});
     }
     const response = await runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
     if (response.status === 101) return response;

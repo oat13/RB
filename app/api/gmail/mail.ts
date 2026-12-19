@@ -1,7 +1,7 @@
 import {digest} from '../access/identity'
 import {env} from 'cloudflare:workers'
 
-const origin='https://teamflow-th-87125.sappy-vine-6441.chatgpt.site'
+const origin='https://rb.oat-anuchai13.workers.dev'
 const enc=new TextEncoder()
 async function sign(key:string,data:string){
  const k=await crypto.subtle.importKey('raw',enc.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign'])
@@ -64,7 +64,7 @@ function doPost(e) {
     if(cache.get(data.nonce)) throw Error('Already processed');
     cache.put(data.nonce,'1',300);
     if(data.email && data.otp){
-      MailApp.sendEmail({to:data.email,subject:'ยืนยันอีเมล Teamflow',body:'รหัสยืนยันของคุณ '+data.otp+' ใช้ได้ 10 นาที ห้ามส่งต่อรหัสนี้',name:'Teamflow'});
+      MailApp.sendEmail({to:data.email,subject:data.id==='login'?'รหัสเข้าสู่ระบบ Teamflow':data.id==='activate'?'ยืนยันการเปิดใช้ MFA ของ Teamflow':'ยืนยันอีเมล Teamflow',body:(data.id==='login'?'รหัสเข้าสู่ระบบของคุณ ':'รหัสยืนยันของคุณ ')+data.otp+' ใช้ได้ 10 นาที ห้ามส่งต่อรหัสนี้',name:'Teamflow'});
     } else if(data.email){
       const lead=data.level==='lead';
       const link='${origin}'+(lead?'/':'/jobs')+'#invite='+encodeURIComponent(data.id);

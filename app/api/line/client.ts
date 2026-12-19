@@ -40,7 +40,7 @@ export async function group(token:string,gid:string){
 }
 export async function push(token:string,to:string,task:any,code:string,key:string,names:string[]){
  const label='TF-'+String(task.id).padStart(3,'0')
- const uri='https://teamflow-th-87125.sappy-vine-6441.chatgpt.site/line#c='+code
+ const uri='https://rb.oat-anuchai13.workers.dev/line#c='+code
  const field=(title:string,value:string)=>({type:'box',layout:'vertical',spacing:'xs',contents:[
  {type:'text',text:title,size:'xs',weight:'bold',color:'#087B50'},
  {type:'text',text:value||'ไม่ได้ระบุ',size:'sm',wrap:true,color:'#142F56'}]})
@@ -64,6 +64,9 @@ export async function push(token:string,to:string,task:any,code:string,key:strin
  const parts=Array.from(label+' · '+f.contents[0].text+'\n'+text)
  while(parts.length&&messages.length<5)messages.push({type:'text',text:parts.splice(0,2400).join('')})
  }
+ return pushMessages(token,to,messages,key)
+}
+export async function pushMessages(token:string,to:string,messages:unknown[],key:string){
  const payload=JSON.stringify({to,messages})
  for(let i=0;i<2;i++){
  try{

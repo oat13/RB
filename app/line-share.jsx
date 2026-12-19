@@ -101,7 +101,7 @@ export function TaskGroup({task}){
  useEffect(()=>{load()},[])
  if(!settings)return <div className="taskgroup"><small>{failed?'โหลดกลุ่ม LINE ไม่สำเร็จ':'กำลังโหลดกลุ่ม LINE…'}</small>{failed&&<button type="button" onClick={load}>ลองอีกครั้ง</button>}<input type="hidden" name="lineGroup" value={task.lineGroup??(task.id?'__keep':'')}/></div>
  const {groups,primary,legacy,enabled,connected}=settings
- const saved=task.id?(task.lineGroup??legacy):(enabled?primary:'')
+ const saved=task.id?(task.lineGroup??legacy):(task.lineGroup??(enabled?primary:''))
  const removed=saved&&!groups.some(g=>g.key===saved)
  const current=value??(removed?'__keep':saved)
  return <div className="taskgroup"><label><span><MessageCircle size={17}/> กลุ่ม LINE สำหรับใบงานนี้</span>

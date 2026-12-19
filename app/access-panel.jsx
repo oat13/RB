@@ -40,7 +40,7 @@ export default function AccessPanel({account,data,save,busy,refreshBoard}){
  }
  async function grant(row,level){
  const warning=level==='lead'?'บัญชีนี้จะเห็นและจัดการงานทุกใบ รวมถึงรูปและค่าใช้จ่าย':'บัญชีนี้จะเห็นเฉพาะงานที่ผูกไว้กับชื่อผู้รับงาน'
- if(!confirm('เปลี่ยน '+row.email+' เป็น'+titles[level]+' หรือไม่?\n'+warning))return
+ if(!confirm('เปลี่ยน '+row.email+' เป็น'+titles[level]+' หรือไม่?\n'+permissions[level]+'\n'+warning))return
  lock(true);notify('')
  try{
  const r=await apiFetch('/api/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid:row.uid,level})})
@@ -59,15 +59,17 @@ export default function AccessPanel({account,data,save,busy,refreshBoard}){
  if(await save({...data,people}))notify(next?'ผูกบัญชีกับ '+next.name+' แล้ว':'ยกเลิกการผูกบัญชีแล้ว')
  }
  return <div className="permissions">
- <div className="rolelist">{[LockKeyhole,ShieldCheck,UserRound].map((Icon,i)=>{
- const key=['owner','lead','member'][i]
- return <article key={key}><i className={['purple','blue','green'][i]}><Icon size={21}/></i><div><b>{titles[key]}</b><p>{permissions[key]}</p></div></article>
- })}</div>
  {owner&&<Security people={data.people}/>}
  {owner&&<LineSetup/>}
  {owner&&<Invite refresh={rows} people={data.demo?[]:data.people}/>}
  <div className="panel">
  <div className="line access-title"><h3>บัญชีผู้ใช้ ({list.length})</h3><button onClick={load} disabled={loading||busy}><RefreshCw/>โหลดใหม่</button></div>
+ <details className="role-help"><summary>ตั้งค่าสิทธิ์ · ดูรายละเอียดแต่ละบทบาท</summary>
+ <div className="rolelist">{[LockKeyhole,ShieldCheck,UserRound].map((Icon,i)=>{
+ const key=['owner','lead','member'][i]
+ return <article key={key}><i className={['purple','blue','green'][i]}><Icon size={21}/></i><div><b>{titles[key]}</b><p>{permissions[key]}</p></div></article>
+ })}</div>
+ </details>
  <div className="tools"><label className="search"><Search/><input type="search" aria-label="ค้นหาบัญชี" placeholder="ค้นหาชื่อหรืออีเมล" value={query} onChange={e=>search(e.target.value)}/></label><Pick aria-label="กรองบทบาท" value={filter} onChange={e=>choose(e.target.value)}><option value="">ทุกบทบาท</option>{Object.entries(titles).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Pick></div>
  {msg&&<div className="feedback" role="status">{msg}</div>}
  <div className="accessrow head"><span>บัญชีเข้าใช้งาน</span><span>บทบาท</span><span>ชื่อผู้รับงาน</span><span>งานที่เข้าถึงได้</span></div>

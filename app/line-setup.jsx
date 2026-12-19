@@ -36,7 +36,7 @@ export default function LineSetup(){
  async function copy(text){
  try{await navigator.clipboard.writeText(text);C(text)}catch{E('โปรดอนุญาตการใช้คลิปบอร์ดแล้วลองใหม่')}
  }
- const webhook='https://teamflow-th-87125.sappy-vine-6441.chatgpt.site/api/line/webhook'
+ const webhook='https://rb.oat-anuchai13.workers.dev/api/line/webhook'
  return <article className="invites autobot">
  <div className="line"><h3><MessageCircle size={19}/> ส่งใบงานเข้า LINE อัตโนมัติ</h3><b className={state?.enabled?'settled':'neutral'}>{state?.enabled?'เปิดใช้งาน':'ยังไม่เปิด'}</b></div>
  {state?.connected?<div className="groupconfig">

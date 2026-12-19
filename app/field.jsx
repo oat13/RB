@@ -14,7 +14,7 @@ const total=rows=>money(rows.reduce((n,a)=>n+cents(a),0))
 const src=p=>p.preview||'/api/photo?id='+p.key
 const uid=()=>crypto.randomUUID()
 export function step(kind,name=''){return {id:uid(),name,result:kind===7?'รอซ่อม':'รอตรวจ',note:'',photos:[]}}
-async function shrink(file){
+export async function shrink(file){
  const image=await createImageBitmap(file,{imageOrientation:'from-image'})
  const c=document.createElement('canvas'),ratio=Math.min(1,1920/Math.max(image.width,image.height))
  c.width=Math.max(1,Math.round(image.width*ratio));c.height=Math.max(1,Math.round(image.height*ratio))
@@ -52,7 +52,7 @@ export function Field({card,preferred,people,lead,original,item,change,lock,erro
  }catch{error('เปิดรูปไม่ได้ กรุณาเลือกรูป JPEG หรือ PNG แล้วลองอีกครั้ง')}finally{lock(false)}
  }
  function cost(i,k,v){change({...item,costs:costs.map((c,n)=>i===n?{...c,[k]:v}:c)})}
- return <><div className="details"><label>สถานที่ / จุดปฏิบัติงาน<input readOnly={!lead} name="site" defaultValue={item.site} placeholder="เช่น อาคาร A ชั้น 1" maxLength={160}/></label><label>เครื่องจักร / รหัสระบบ<input readOnly={!lead} name="machine" defaultValue={item.machine} placeholder="เช่น PUMP-01" maxLength={160}/></label></div>
+ return <><div className="details"><label>พื้นที่ / จุดปฏิบัติงาน<input readOnly={!lead} name="site" defaultValue={item.site} placeholder="เช่น อาคาร A ชั้น 1" maxLength={160}/></label><label>เครื่องจักร / รหัสระบบ<input readOnly={!lead} name="machine" defaultValue={item.machine} placeholder="เช่น PUMP-01" maxLength={160}/></label></div>
  <label>วันที่ปฏิบัติงาน<input type="date" name="worked" defaultValue={item.worked}/></label>
  <TimeEditor preferred={preferred} item={item} change={change} lead={lead} people={people} original={original}/><h4 className="group"><ClipboardCheck/>รายการปฏิบัติงาน ({steps.length})</h4>
  {steps.map((s,i)=><div className="job" key={s.id}>
@@ -61,6 +61,7 @@ export function Field({card,preferred,people,lead,original,item,change,lock,erro
  <label>สถานะรายการ<Choices values={outcomes} value={s.result} onChange={result=>update(i,{result})}/></label>
  <input aria-label="ผลตรวจ" placeholder="ผลตรวจ / ค่าที่วัดได้ / วิธีแก้ไข" maxLength={1000} value={s.note} onChange={e=>update(i,{note:e.target.value})}/>
  {s.photos.map((p,j)=>{const edit=patch=>update(i,{photos:s.photos.map((x,k)=>j===k?{...x,...patch}:x)});return <div className="photoedit" key={p.preview||p.key}><Photo url={src(p)} alt={'ภาพที่ '+(j+1)}/><div><Choices values={phases} value={p.phase} onChange={phase=>edit({phase})}/><input aria-label="คำบรรยายภาพ" placeholder="คำบรรยายภาพ" value={p.caption} maxLength={180} onChange={e=>edit({caption:e.target.value})}/></div>{(lead||p.preview)&&<button type="button" aria-label="ลบรูป" onClick={()=>update(i,{photos:s.photos.filter(x=>x!==p)})}><X/></button>}</div>})}
+ <small>ภาพประกอบ Work Order · หัวข้อที่ {i+1} · {s.photos.length} รูป</small>
  {import.meta.env.VITE_FILES_ENABLED?<div className="attach"><label><Camera/>ถ่ายรูป<input type="file" accept="image/*" capture="environment" onChange={e=>attach(e,i)}/></label><label><ImagePlus/>เลือกรูป<input type="file" accept="image/*" multiple onChange={e=>attach(e,i)}/></label></div>:<small>ยังไม่เปิดรับรูปภาพ บันทึกผลการทำงานได้โดยไม่ต้องแนบรูป</small>}
  </div>)}
  {lead&&<button type="button" className="more" onClick={()=>change({...item,steps:[...steps,step(kind)]})}><Plus/>เพิ่มรายการปฏิบัติงาน</button>}
@@ -77,5 +78,5 @@ export function Evidence({t,fmt,children}){
 export function Print(){
  const [waiting,W]=useState(false)
  async function print(){W(true);try{await Promise.all(Array.from(document.querySelectorAll('.pics img')).map(img=>img.decode()));await document.fonts.ready;window.print()}catch{alert('โหลดรูปไม่ครบ กรุณาตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง')}finally{W(false)}}
- return <button className="primary" disabled={waiting} onClick={print}><Printer/>{waiting?'กำลังโหลดรูป':'พิมพ์ / บันทึก PDF'}</button>
+ return <button className="primary" disabled={waiting} onClick={print}><Printer/>{waiting?'กำลังโหลดรูป':'พิมพ์รายงานค่าบริการ'}</button>
 }

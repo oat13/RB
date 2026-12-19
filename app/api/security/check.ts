@@ -63,3 +63,23 @@ export async function second(uid:string,code:string,ticket:string){
  db().prepare('INSERT OR IGNORE INTO factors VALUES(?,?,?,?)').bind(uid,await seal('factor:'+uid,JSON.stringify({secret:entry.secret})),step,await digest(entry.recovery))).run()
  return saved.meta.changes?null:error
 }
+
+// Login proofs are never interchangeable with sign-up codes, LINE or manual verification.
+export async function loginMail(url:string,uid:string,email:string,purpose:'login'|'activate',code:unknown){
+ const subject='mfa:'+await digest(JSON.stringify([purpose,uid,email,url]))
+ if(code!==undefined){
+ if(await consume(subject,code))return null
+ return {challenge:'loginEmail',error:'รหัสไม่ถูกต้อง หมดอายุ หรือถูกใช้แล้ว กรุณาตรวจอีเมลฉบับล่าสุด'}
+ }
+ const otp=await generate(subject)
+ if(!otp){
+ const expires=await db().prepare('SELECT expires FROM challenges WHERE subject=?').bind(subject).first<number>('expires')
+ return {challenge:'loginEmail',retry:Math.max(1,Math.ceil(((expires||now())-540000-now())/1000)),error:'กรุณาใช้รหัสล่าสุดที่ส่งไปแล้ว หรือรอก่อนขอรหัสใหม่'}
+ }
+ const ok=await invoke(url,{email,id:purpose,level:'member',otp}).catch(()=>false)
+ if(!ok){
+ await db().prepare('DELETE FROM challenges WHERE subject=? AND proof=?').bind(subject,await proof(subject,otp)).run()
+ return {error:'ส่งรหัสทางอีเมลไม่สำเร็จ กรุณาลองอีกครั้งหรือติดต่อเจ้าของระบบ'}
+ }
+ return {challenge:'loginEmail',retry:60}
+}

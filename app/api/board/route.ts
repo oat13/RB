@@ -1,3 +1,4 @@
+import {validateOrder} from '../../work-order.mjs'
 import {save} from '../security/history'
 import {validateGroups} from '../line/groups'
 import {deliver} from '../line/deliver'
@@ -20,7 +21,8 @@ export async function POST(r:Request){
  const user=await fieldIdentity()
  if(!user)return new Response(null,{status:401})
  if(!r.headers.get('content-type')?.startsWith('application/json')) return new Response(null,{status:415})
- let {revision,content,scope,submitId}=await r.json() as any
+ let {revision,content,scope,submitId,requestId}=await r.json() as any
+ if(requestId!==undefined&&(user.level==='member'||typeof requestId!=='string'||!/^[a-f0-9]{64}$/.test(requestId)))return new Response(null,{status:403})
  if(scope!==(user.level==='member'?'assigned':'all'))return new Response(null,{status:403})
  if(!Number.isInteger(revision)||typeof content!=='string'||new TextEncoder().encode(content).length>1800000) return new Response(null,{status:400})
  const keys=(value:string):Set<string>=>new Set(JSON.parse(value).tasks.flatMap((t:any)=>(t.steps||[]).flatMap((s:any)=>s.photos.map((p:any)=>p.key))))
@@ -57,8 +59,10 @@ export async function POST(r:Request){
  }catch{return new Response(null,{status:403})}
  }
  let board
- try{const prior=old?JSON.parse(old):null;board=JSON.parse(content);enforceReview(board,prior);if(user.level!=='member')await validateGroups(board,prior);board=normalize(board,prior);protect(board,prior)
+ try{const prior=old?JSON.parse(old):null;board=JSON.parse(content);for(const t of board.tasks)validateOrder(t.workOrder);enforceReview(board,prior);if(user.level!=='member')await validateGroups(board,prior);board=normalize(board,prior);protect(board,prior)
  // Customer charges are managed separately from work logs and approval totals.
+ delete board.orderReports
+ if(prior?.orderReports)board.orderReports=Object.fromEntries(board.tasks.filter((t:any)=>prior.orderReports[t.id]).map((t:any)=>[t.id,prior.orderReports[t.id]]))
  delete board.clientBills
  if(prior?.clientBills)board.clientBills=Object.fromEntries(board.tasks.filter((t:any)=>prior.clientBills[t.id]).map((t:any)=>[t.id,prior.clientBills[t.id]]))
  if(submitId!==undefined){
@@ -74,7 +78,17 @@ export async function POST(r:Request){
  const links=board.people.map((p:any)=>p.accountId).filter(Boolean)
  if(new Set(links).size!==links.length)return new Response(null,{status:400})
  const keep=keys(content)
- const result=await save(user.card?env.DB!.prepare('update board set content=?,revision=revision+1 where id=1 and revision=? and exists(select 1 from job_cards where task=? and code=? and expires>?)').bind(content,revision,user.card.task,user.card.code,Date.now()):revision===0?env.DB!.prepare("insert or ignore into board values(1,1,?)").bind(content):env.DB!.prepare("update board set content=?,revision=revision+1 where id=1 and revision=?").bind(content,revision),user.card?'LINE #'+user.card.person:user.email,submitId?'ส่งงาน':'บันทึกงาน',revision,old,board)
+ const db=env.DB!
+ let update=user.card?env.DB!.prepare('update board set content=?,revision=revision+1 where id=1 and revision=? and exists(select 1 from job_cards where task=? and code=? and expires>?)').bind(content,revision,user.card.task,user.card.code,Date.now()):revision===0?env.DB!.prepare("insert or ignore into board values(1,1,?)").bind(content):env.DB!.prepare("update board set content=?,revision=revision+1 where id=1 and revision=?").bind(content,revision)
+ const tail:D1PreparedStatement[]=[]
+ if(requestId){
+ const prior=old?JSON.parse(old):null
+ const task=board.tasks[0]
+ if(!prior||!task||task.id!==prior.next||board.next!==prior.next+1||board.tasks.length!==prior.tasks.length+1||!task.name?.trim()||!task.steps?.length||!task.due||![0,1].includes(task.state))return Response.json({error:'กรุณาตรวจสอบใบงานและข้อมูลทีมก่อนอนุมัติ'},{status:422})
+ update=db.prepare("UPDATE board SET content=?,revision=revision+1 WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM line_requests WHERE id=? AND status='pending')").bind(content,revision,requestId)
+ tail.push(db.prepare("UPDATE line_requests SET status='approved',task=?,actor=?,decided=? WHERE id=? AND status='pending' AND changes()=1").bind(task.id,user.email,Date.now(),requestId))
+ }
+ const result=await save(update,user.card?'LINE #'+user.card.person:user.email,requestId?'อนุมัติคำสั่งงาน LINE':submitId?'ส่งงาน':'บันทึกงาน',revision,old,board,requestId?{requestId,task:board.tasks[0].id}:{},tail)
  if(result.meta.changes&&old){
  if(board.demo===false&&JSON.parse(old).demo===true&&!board.tasks.length&&!board.people.length){
  const slips=(JSON.parse(old).payments||[]).filter((p:any)=>p.slip).map((p:any)=>'payroll/'+p.slip)

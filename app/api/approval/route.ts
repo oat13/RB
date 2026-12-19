@@ -1,3 +1,4 @@
+import {checkReport} from '../../work-order.mjs'
 import {save} from '../security/history'
 import {addWorker} from '../../extra-worker.mjs'
 import {changeAttendance} from '../../attendance.mjs'
@@ -17,7 +18,7 @@ export async function POST(request:Request){
  if(!user||request.headers.get('x-teamflow')!=='approval'||!request.headers.get('content-type')?.startsWith('application/json'))return fail('ไม่มีสิทธิ์',403)
  const {id,revision,action,reason,rows}=await request.json().catch(()=>null) as any||{}
  const member=user.level==='member'
- if(!['submit','approve','return','bill','adjustTime','attendance','addWorker'].includes(action)||!Number.isSafeInteger(id)||!Number.isSafeInteger(revision))return fail('ข้อมูลไม่ถูกต้อง',400)
+ if(!['submit','approve','return','bill','report','adjustTime','attendance','addWorker'].includes(action)||!Number.isSafeInteger(id)||!Number.isSafeInteger(revision))return fail('ข้อมูลไม่ถูกต้อง',400)
  if(member&&action!=='submit')return fail('เฉพาะหัวหน้าที่อนุมัติได้',403)
  const db=env.DB!
  const raw=await db.prepare('select content from board where id=1 and revision=?').bind(revision).first<string>('content')
@@ -52,6 +53,17 @@ export async function POST(request:Request){
  const all=board.tasks.flatMap((job:any)=>job.logs||[])
  for(const log of t.logs)if(changed.has(log.id)&&all.some((x:any)=>x.id!==log.id&&x.person===log.person&&x.start<log.end&&(!x.end||x.end>log.start)))
  return fail('เวลาของ '+log.worker+' ซ้อนกับช่วงทำงานอื่น กรุณาตรวจสอบเวลาอีกครั้ง')
+ }else if(action==='report'){
+ try{
+ const report=checkReport(t,board.people,rows)
+ const known=new Set((board.orderReports?.[id]?.photos||[]).flatMap((g:any)=>g.items.map((p:any)=>p.key)))
+ for(const g of report.photos)for(const p of g.items){
+ if(known.has(p.key))continue
+ const meta=(await env.BUCKET?.head('evidence/'+p.key))?.customMetadata
+ if(meta?.task!==String(id)||meta.uploader!==user.uid)return fail('กรุณาแนบรูปของใบงานนี้อีกครั้ง')
+ }
+ board.orderReports={...board.orderReports,[id]:report}
+ }catch{return fail('ตรวจสอบข้อมูลรายงานและรูปแนบอีกครั้ง')}
  }else if(action==='bill'){
  try{board.clientBills={...board.clientBills,[id]:validateBill(rows)}}catch(e){return fail(e instanceof Error?e.message:'ข้อมูลไม่ถูกต้อง')}
  }else if(action==='submit'){
@@ -72,7 +84,7 @@ export async function POST(request:Request){
  t.state=2
  }
  }
- if(action!=='bill')t.updated=stamp().slice(0,10)
+ if(action!=='bill'&&action!=='report')t.updated=stamp().slice(0,10)
  const content=JSON.stringify(board)
  if(new TextEncoder().encode(content).length>1800000)return fail('ข้อมูลเกินพื้นที่จัดเก็บ',413)
  const update=db.prepare('update board set content=?, revision=revision+1 where id=1 and revision=?').bind(content,revision)

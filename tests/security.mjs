@@ -1,12 +1,29 @@
 import {Miniflare} from 'miniflare'
-import {TOTP} from 'otpauth'
+import {URI} from 'otpauth'
+import jsQR from 'jsqr'
+import {authenticatorPixels} from '../app/authenticator-qr.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {createHmac,createHash,createCipheriv,randomBytes} from 'node:crypto'
 import {mediaType} from '../app/api/security/upload.mjs'
 const modules=Object.fromEntries(fs.readdirSync('dist/server',{recursive:true}).filter(f=>f.endsWith('.js')).map(f=>[f,{type:'esm',contents:fs.readFileSync('dist/server/'+f,'utf8')}]))
 const fixtureKey=crypto.randomUUID()
-const mf=new Miniflare({workers:[{config:{name:'test',manifest:{mainModule:'index.js',modules},compatibilityDate:'2026-12-10',compatibilityFlags:['nodejs_compat'],env:{DB:{type:'d1',id:'test-db'},BUCKET:{type:'r2',name:'test-bucket'},OWNER_EMAIL_HASH:{type:'text',value:createHash('sha256').update('manager@example.org').digest('hex')},INVITE_SIGNING_KEY:{type:'text',value:fixtureKey}}}}]})
+const inbox=[]
+let deliveryFails=false
+const pushes=[]
+const relay=async request=>{
+ if(request.url==='https://api.line.me/v2/bot/message/push'){
+ pushes.push(await request.json())
+ return Response.json({})
+ }
+ if(deliveryFails||new URL(request.url).hostname!=='script.google.com')return new Response(null,{status:503})
+ const signed=await request.json()
+ const check=await mf.dispatchFetch('https://example.org/api/gmail/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(signed)})
+ if(!check.ok)return new Response(null,{status:403})
+ inbox.push(JSON.parse(signed.payload))
+ return Response.json({ok:true,proof:(await check.json()).proof})
+}
+const mf=new Miniflare({workers:[{dev:{outboundService:{type:'fetcher',handler:relay}},config:{name:'test',manifest:{mainModule:'index.js',modules},compatibilityDate:'2026-12-10',compatibilityFlags:['nodejs_compat'],env:{DB:{type:'d1',id:'test-db'},BUCKET:{type:'r2',name:'test-bucket'},OWNER_EMAIL_HASH:{type:'text',value:createHash('sha256').update('manager@example.org').digest('hex')},INVITE_SIGNING_KEY:{type:'text',value:fixtureKey}}}}]})
 try{
 const db=await mf.getD1Database('DB')
 for(const file of fs.readdirSync('drizzle').filter(s=>s.endsWith('.sql')).sort()){
@@ -50,9 +67,19 @@ async function account(name,level){
  assert.equal(await db.prepare('SELECT uid FROM principal WHERE id=1').first('uid'),uid)
  const setup=await auth({},403)
  assert.ok(setup.secret&&setup.recovery)
- const otp=new TOTP({secret:setup.secret}).generate()
+ const {pixels,size}=authenticatorPixels(email,setup.secret)
+ const scan=jsQR(pixels,size,size)
+ assert.ok(scan,'Cannot read enrollment QR')
+ const authenticator=URI.parse(scan.data)
+ assert.ok(authenticator.issuer==='Teamflow'&&authenticator.label===email)
+ assert.ok(authenticator.period===30&&authenticator.digits===6&&authenticator.algorithm==='SHA1')
+ const otp=authenticator.generate()
  const v=await auth({otp,ticket:setup.ticket})
- await auth({otp},403)
+ const repeat=await auth({otp},403)
+ assert.ok(!repeat.secret&&!repeat.recovery&&!repeat.token)
+ const next=await auth({},403)
+ assert.ok(next.challenge==='totp'&&!next.secret&&!next.recovery)
+ console.log('OK QR scan, account label, TOTP enrollment and no repeat disclosure')
  return {uid,token:v.token}
 }
 const boss=await account('manager','lead'),worker=await account('worker','member'),other=await account('other','member')
@@ -90,6 +117,79 @@ const iv=randomBytes(12),key=createHash('sha256').update('teamflow-line-v1:'+fix
 const cipher=createCipheriv('aes-256-gcm',key,iv),secret=crypto.randomUUID()
 const sealed=iv.toString('base64')+'.'+Buffer.concat([cipher.update(JSON.stringify({token:'mock',secret})),cipher.final(),cipher.getAuthTag()]).toString('base64')
 await db.prepare('insert into line_setup(id,bot,sealed,enabled) values(1,?,?,0)').bind('test',sealed).run()
+{
+ const id=Date.now()+'-'+crypto.randomUUID()
+ const endpoint='https://example.org/api/work-order?id='+id
+ const pdf=new TextEncoder().encode('%PDF-1.3\nTest document for local verification\nstartxref\n12\n%%EOF')
+ const send=(token,group='second')=>mf.dispatchFetch(endpoint+'&revision=1&task=1&group='+group+'&label=B',{method:'POST',body:pdf,headers:{'x-teamflow-session':token,'x-teamflow':'work-order','Content-Type':'application/pdf'}})
+ const read=token=>mf.dispatchFetch(endpoint,{headers:{'x-teamflow-session':token}})
+ await db.prepare("insert into line_groups(gid,key,label) values('g1','first','A'),('g2','second','B')").run()
+ assert.equal((await send(boss.token)).status,409)
+ await db.prepare("update line_setup set enabled=1 where id=1").run()
+ assert.equal((await send(worker.token)).status,403)
+ assert.equal((await send(boss.token,'first')).status,409)
+ assert.equal(pushes.length,0)
+ const res=await send(boss.token)
+ assert.equal(res.status,200,await res.text())
+ assert.equal(pushes.length,1)
+ assert.equal(pushes[0].to,'g2')
+ const link=pushes[0].messages[0].contents.body.contents.at(-1).action.uri
+ assert.ok(link.endsWith('/work-order-view#'+id))
+ assert.equal((await mf.dispatchFetch(link)).status,200)
+ assert.equal((await read('')).status,401)
+ assert.equal((await read(other.token)).status,404)
+ assert.deepEqual(new Uint8Array(await (await read(worker.token)).arrayBuffer()),pdf)
+ const imageEndpoint=endpoint.replace(id,Date.now()+'-'+crypto.randomUUID())+'&revision=1&task=1&group=second&label=B&mode=images'
+ const images=async(token,count)=>{
+ const data=new FormData()
+ for(let i=0;i<count;i++){
+ const jpeg=Uint8Array.from([255,216,255,192,0,11,8,0,1,0,1,1,1,17,0,255,218,0,8,1,1,0,0,63,0,0,0,0,0,i,255,217])
+ data.append('pages',new Blob([jpeg],{type:'image/jpeg'}),i+'.jpg')
+ }
+ const body=new Response(data)
+ return mf.dispatchFetch(imageEndpoint,{method:'POST',headers:{'x-teamflow-session':token,'x-teamflow':'work-order','Content-Type':body.headers.get('content-type')},body:new Uint8Array(await body.arrayBuffer())})
+ }
+ assert.equal((await images(worker.token,2)).status,403)
+ assert.equal((await images(boss.token,6)).status,400)
+ const result=await images(boss.token,5)
+ assert.equal(result.status,200,await result.text())
+ assert.equal(pushes.length,2)
+ assert.equal(pushes[1].to,'g2')
+ assert.equal(pushes[1].messages.length,5)
+ for(const [index,message] of pushes[1].messages.entries()){
+ assert.equal(message.type,'image')
+ assert.equal(message.previewImageUrl,message.originalContentUrl)
+ const photo=await mf.dispatchFetch(message.originalContentUrl)
+ assert.equal(photo.status,200)
+ assert.equal(photo.headers.get('content-type'),'image/jpeg')
+ assert.equal(new Uint8Array(await photo.arrayBuffer()).at(-3),index)
+ const expired=message.originalContentUrl.replace(/page=\d{13}/,'page=1000000000000')
+ assert.equal((await mf.dispatchFetch(expired)).status,404)
+ }
+ const introEndpoint=endpoint.replace(id,Date.now()+'-'+crypto.randomUUID())+'&revision=1&task=1&group=second&label=B&mode=intro'
+ const intro=(token,customer)=>mf.dispatchFetch(introEndpoint,{method:'POST',body:pdf,headers:{'x-teamflow-session':token,'x-teamflow':'work-order','Content-Type':'application/pdf','x-work-customer':encodeURIComponent(customer)}})
+ assert.equal((await intro(worker.token,'ลูกค้า')).status,403)
+ assert.equal((await intro(boss.token,'  ')).status,400)
+ assert.equal((await intro(boss.token,'โรงงานตัวอย่าง')).status,200)
+ const message=pushes[2].messages[0]
+ assert.equal(message.type,'text')
+ assert.equal(pushes[2].to,'g2')
+ assert.match(message.text,/ชื่องาน +Test\nลูกค้า +โรงงานตัวอย่าง/)
+ const download=message.text.split('\n').at(-1)
+ const attachment=await mf.dispatchFetch(download)
+ assert.equal(attachment.status,200)
+ assert.match(attachment.headers.get('content-disposition'),/attachment/)
+ assert.match(attachment.headers.get('cache-control'),/no-store/)
+ assert.deepEqual(new Uint8Array(await attachment.arrayBuffer()),pdf)
+ assert.equal((await mf.dispatchFetch(download.replace(/download=\d{13}/,'download=1000000000000'))).status,404)
+ assert.equal((await mf.dispatchFetch(download.replace(/-[a-f0-9]{64}/,'-'+'0'.repeat(64)))).status,404)
+ assert.equal((await mf.dispatchFetch(endpoint.replace('?id=','?download='))).status,404)
+ console.log('OK customer intro and exact public PDF, expired and invalid tickets rejected')
+ console.log('OK LINE image messages, ordered anonymous JPEG access, expiry and sender restrictions')
+ await db.prepare("update line_setup set enabled=0 where id=1").run()
+ await db.prepare('delete from line_groups').run()
+ console.log('OK Work Order selected group, authenticated link, exact PDF and member isolation')
+}
 const pairCode=crypto.randomUUID()
 await db.prepare('update line_setup set pair=?,until=? where id=1').bind(pairCode,Date.now()+60000).run()
 const status=await call('line',boss.token)
@@ -157,4 +257,141 @@ assert.equal(change[1].cents,10000)
 assert.equal(change[2].cents,12000)
 console.log('OK board save and before/after rate history')
 console.log('OK approvals, wages, payment recheck, reversal, audit, snapshot restore')
+{
+ const snapshot=await call('board',boss.token)
+ const before=JSON.parse(snapshot.content)
+ const rows={fields:{number:'NEW-08',cause:'test'},roles:{1:'Tech'},ot:[before.tasks[0].logs[0].id],photos:[]}
+ const data={revision:snapshot.revision,id:1,action:'report',rows}
+ await call('approval',worker.token,data,'approval',403)
+ await call('approval',boss.token,{...data,rows:{...rows,ot:['wrong']}},'approval',422)
+ await call('approval',boss.token,data,'approval')
+ const after=JSON.parse((await call('board',boss.token)).content)
+ assert.deepEqual(after.orderReports[1],rows)
+ assert.deepEqual(after.tasks,before.tasks)
+ assert.deepEqual(after.payments,before.payments)
+ assert.ok(!JSON.parse((await call('board',worker.token)).content).orderReports)
+ await call('approval',boss.token,data,'approval',409)
+ console.log('OK saved report overrides, isolation and unchanged approval and payroll')
+}
+{
+ const groupId='C'+'1'.repeat(32)
+ const count=pushes.length
+ await db.prepare("insert into line_groups(gid,key,label) values(?,'queue','Group A')").bind(groupId).run()
+ await db.prepare('update line_setup set enabled=1 where id=1').run()
+ const route='line/inbox'
+ const queue=()=>call(route,boss.token)
+ const sendEvent=async(id,text,gid=groupId,good=true)=>{
+ const body=JSON.stringify({events:[{type:'message',source:{type:'group',groupId:gid},message:{type:'text',id,text}}]})
+ const r=await mf.dispatchFetch('https://example.org/api/line/webhook',{method:'POST',headers:{'x-line-signature':createHmac('sha256',good?secret:'bad').update(body).digest('base64')},body})
+ assert.equal(r.status,good?200:403)
+ }
+ const text='แจ้งซ่อม ปั๊มเสีย\nลูกค้า: A\nรายการ: ตรวจระบบ'
+ await sendEvent('before',text)
+ await call(route,worker.token,undefined,'',403)
+ await call(route,worker.token,{action:'toggle',key:'queue',enabled:true},'intake',403)
+ await call(route,boss.token,{action:'toggle',key:'queue',enabled:true},'intake')
+ await sendEvent('ignored','สวัสดี')
+ assert.equal((await queue()).groups.find(g=>g.key==='queue').intakeResult,'format')
+ await sendEvent('different',text,'C'+'2'.repeat(32))
+ await sendEvent('bad',text,groupId,false)
+ assert.equal((await queue()).count,0)
+ await sendEvent('a','📋 คำสั่งงาน： ปั๊มเสีย')
+ assert.equal((await queue()).groups.find(g=>g.key==='queue').intakeResult,'accepted')
+ await sendEvent('a',text)
+ assert.equal((await queue()).groups.find(g=>g.key==='queue').intakeResult,'duplicate')
+ const pending=await queue()
+ assert.equal(pending.count,1)
+ assert.equal(pending.rows[0].label,'Group A')
+ const requestId=pending.rows[0].id
+ assert.equal(pushes.length,count)
+ const make=async()=>{
+ const v=await call('board',boss.token)
+ const b=JSON.parse(v.content)
+ b.tasks.unshift({id:b.next++,name:'ปั๊มเสีย',owner:1,owners:[1],state:0,kind:7,steps:[{id:crypto.randomUUID(),name:'ตรวจระบบ',photos:[]}],lineGroup:'queue',due:'2027-01-01',created:'2026-12-20',logs:[]})
+ return {scope:'all',revision:v.revision,content:JSON.stringify(b),requestId}
+ }
+ const data=await make()
+ await call('board',worker.token,data,'',403)
+ await call('board',boss.token,data)
+ assert.equal((await queue()).count,0)
+ assert.equal(pushes.length,count+1)
+ assert.equal(pushes.at(-1).to,groupId)
+ assert.equal(pushes.at(-1).messages[0].type,'flex')
+ await call('board',boss.token,await make(),'',409)
+ await sendEvent('a',text)
+ assert.equal((await queue()).count,0)
+ await sendEvent('b',text)
+ const rejected=(await queue()).rows[0].id
+ await call(route,boss.token,{action:'reject',id:rejected},'intake')
+ await call('board',boss.token,{...await make(),requestId:rejected},'',409)
+ assert.equal(pushes.length,count+1)
+ assert.equal((await queue()).count,0)
+ const rulesPath='line/rules'
+ await call(rulesPath,worker.token,undefined,'',403)
+ const original=await call(rulesPath,boss.token)
+ await sendEvent('natural','พรุ่งนี้มอเตอร์ M-12 อาคาร 2 ไม่หมุน ช่วยไปดูด่วนครับ')
+ const next=await queue()
+ assert.equal(next.count,1)
+ const recognized=JSON.parse(next.rows[0].detection)
+ assert.equal(recognized.kind,7)
+ assert.equal(recognized.priority,2)
+ assert.equal(recognized.machine,'M-12')
+ assert.equal(recognized.site,'อาคาร 2')
+ const rules=[{name:'งานทดสอบ',mode:'all',terms:['เตรียม','อะไหล่'],kind:5,priority:1,enabled:true,group:'queue'}]
+ const update={...original,settings:{enabled:false,sensitivity:'normal',rules}}
+ await call(rulesPath,worker.token,update,'rules',403)
+ await call(rulesPath,boss.token,update,'rules')
+ await call(rulesPath,boss.token,update,'rules',409)
+ await sendEvent('custom','เตรียมอะไหล่ให้หน้างาน')
+ await sendEvent('off','มอเตอร์ไม่หมุน')
+ await sendEvent('custom','เตรียมอะไหล่ให้หน้างาน')
+ const updated=await queue()
+ assert.equal(updated.count,2)
+ assert.ok(updated.rows.some(r=>JSON.parse(r.detection).reason.includes('งานทดสอบ')))
+ assert.equal(pushes.length,count+1)
+ console.log('OK free Thai text, machine, location, priority, custom rule, version and disabled NLP')
+ console.log('OK selected LINE group, signed webhook, deduplication, reject, approval and exactly one assignment card')
+}
+const url='https://script.google.com/macros/s/'+crypto.randomUUID()+'/exec'
+const enable=(emailCode,status)=>call('gmail',boss.token,{action:'connect',url,password,emailCode},'',status)
+const start=await enable(undefined,202)
+assert.equal(start.challenge,'loginEmail')
+assert.equal(inbox.length,1)
+assert.equal(inbox[0].email,'manager@example.org')
+assert.equal((await call('gmail',boss.token)).connected,false)
+await enable('bad',202)
+assert.equal((await call('gmail',boss.token)).connected,false)
+await enable(inbox[0].otp,200)
+assert.equal((await call('gmail',boss.token)).connected,true)
+const loginMailTest=(name,emailCode,status=403,pass=password)=>call('register','',{action:'login',email:name+'@example.org',password:pass,emailCode},'auth',status)
+await loginMailTest('worker',undefined,401,crypto.randomUUID())
+assert.equal(inbox.length,1)
+await db.prepare('DELETE FROM factors WHERE uid=?').bind(boss.uid).run()
+await db.prepare("UPDATE accounts SET level='lead' WHERE uid=?").bind(other.uid).run()
+for(const name of ['manager','worker','other']){
+ const before=inbox.length
+ const step=await loginMailTest(name)
+ assert.ok(step.challenge==='loginEmail'&&!step.token&&!step.otp)
+ const msg=inbox.at(-1)
+ assert.equal(msg.email,name+'@example.org')
+ assert.ok(/^\d{8}$/.test(msg.otp)&&!JSON.stringify(step).includes(msg.otp))
+ await loginMailTest(name)
+ assert.equal(inbox.length,before+1)
+ const session=await loginMailTest(name,msg.otp,200)
+ const who=await call('board',session.token)
+ assert.equal(who.level,name==='manager'?'owner':name==='other'?'lead':'member')
+ await loginMailTest(name,msg.otp)
+}
+await loginMailTest('worker')
+const expired=inbox.at(-1).otp
+await db.prepare("update challenges set expires=0 where subject like 'mfa:%'").run()
+await loginMailTest('worker',expired)
+deliveryFails=true
+assert.ok(!(await loginMailTest('worker',undefined,503)).token)
+deliveryFails=false
+await loginMailTest('worker')
+const last=inbox.at(-1).otp
+for(let attempt=0;attempt<5;attempt++)await loginMailTest('worker',last==='00000000'?'11111111':'00000000')
+await loginMailTest('worker',last)
+console.log('OK email MFA activation, delivery, resend limit, role checks, expiry, replay, failures and attempt limit')
 }finally{await mf.dispose()}

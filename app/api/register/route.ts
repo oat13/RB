@@ -1,5 +1,6 @@
 import {passwordKey,limited} from '../security/password'
-import {emailCheck,second} from '../security/check'
+import {endpoint} from '../gmail/mail'
+import {emailCheck,second,loginMail} from '../security/check'
 import {env} from 'cloudflare:workers'
 import {digest,hex,sessionKey} from '../access/identity'
 import {legacyIdentity,ownerHash} from '../access/legacy'
@@ -12,8 +13,8 @@ const validName=(s:string)=>s.length<=80&&/\p{L}/u.test(s)&&!/[\p{Cc}\p{Cf}<>]/u
 const random=()=>hex(crypto.getRandomValues(new Uint8Array(32)).buffer)
 const denied=()=>fail('อีเมลหรือรหัสผ่านไม่ถูกต้อง',401)
 const taken=()=>fail('สมัครด้วยอีเมลนี้ไม่ได้ หากมีบัญชีเดิมให้เข้าสู่ระบบหรือตั้งรหัสผ่านครั้งแรก หากได้รับคำเชิญให้เปิดลิงก์ในอีเมล',409)
-async function issue(uid:string,manager:boolean){
- const token=(manager?'v3.m.':'v3.')+random(),db=env.DB!,now=Date.now()
+async function issue(uid:string,manager:boolean,emailMfa:boolean){
+ const token=(emailMfa?'v4.':'v3.')+(manager?'m.':'')+random(),db=env.DB!,now=Date.now()
  await db.batch([
  db.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),
  db.prepare('DELETE FROM throttles WHERE expires<=?').bind(now),
@@ -43,6 +44,12 @@ export async function POST(req:Request){
  if(action==='login'){
  const key=await passwordKey(password,stored?.salt||random())
  if(!stored||!(crypto.subtle as SubtleCrypto & {timingSafeEqual(a:Uint8Array,b:Uint8Array):boolean}).timingSafeEqual(key,Uint8Array.from(stored.verifier.match(/../g)!,v=>parseInt(v,16))))return denied()
+ const relay=await endpoint()
+ if(relay){
+ const challenge=await loginMail(relay,stored.uid,email,'login',body.emailCode)
+ if(challenge)return reply(challenge,challenge.challenge?403:503)
+ if(!stored.verified)await db.prepare('UPDATE credentials SET verified=1 WHERE uid=?').bind(stored.uid).run()
+ }else{
  if(!stored.verified){
  const challenge=await emailCheck(email,body.emailCode)
  if(challenge)return reply(challenge,403)
@@ -52,8 +59,9 @@ export async function POST(req:Request){
  const challenge=await second(stored.uid,text(body.otp),text(body.ticket))
  if(challenge)return reply(challenge,403)
  }
+ }
  await db.prepare('DELETE FROM throttles WHERE key=?').bind(throttle).run()
- return issue(stored.uid,!!stored.manager)
+ return issue(stored.uid,!!stored.manager,!!relay)
  }
  if(stored)return taken()
  if(password.length<12||!password.trim())return fail('กรุณาตั้งรหัสผ่านอย่างน้อย 12 ตัวอักษร')
