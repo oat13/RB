@@ -1,4 +1,13 @@
-# vinext-starter
+# Teamflow on Cloudflare Workers
+
+Use the repository root and Node 22.13 or newer. In Workers Builds for `rb`, set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. The Vite plugin redirects Wrangler to the generated server bundle and client assets. For a local packaging check, use `npx wrangler deploy --dry-run` after the build.
+
+- Check the `DB` (D1) and `BUCKET` (R2) bindings before going live. Enable R2 in the account. Wrangler can provision missing resources. To target existing resources explicitly, configure the D1 database ID and R2 bucket name in Wrangler before deployment.
+- Set `INVITE_SIGNING_KEY` and `OWNER_EMAIL_HASH` as Worker secrets. Preserve existing values when migrating. Never put them in source control or client-side variables.
+- Test with `npx wrangler d1 migrations apply DB --local`. For a **new empty database** confirm the provisioned database name in the dashboard and run `npx wrangler d1 migrations apply <database-name> --remote --config wrangler.jsonc` with the matching database name and ID configured. Check migration history and back up any existing database before applying changes.
+- Deployment alone does not copy accounts, files or existing work orders. Restore the authorized owner credentials, principal and MFA records through a secure database migration before switching traffic. Public signups never become the owner automatically. Production ignores incoming Sites user identity headers.
+
+## vinext-starter
 
 A clean full-stack starter running on [vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and Drizzle support.
 
@@ -15,7 +24,7 @@ The Sites initializer copies the shared starter and selects managed-linux only w
 
 Run `node <plugin-root>/scripts/configure-execution-profile.mjs` only when the profile is unknown for the current checkout and environment. Profile changes do not alter tracked source or require reinstalling otherwise-valid dependencies; restart an existing preview to use the new selection. Do not commit or upload `.sites-runtime/`.
 
-This starter does not use `wrangler.jsonc`.
+The standalone Cloudflare build reads `wrangler.jsonc` at the repository root.
 
 Publish archives outside the source checkout or under its ignored `outputs/` directory. Local `.env*`, `.dev.vars*`, TypeScript build state, and tool runtime directories are ignored; keep the hosting manifest, migrations, and authored scripts in source control.
 

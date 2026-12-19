@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "rb",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "keep_vars": true,
+  "d1_databases": [
+    { "binding": "DB", "migrations_dir": "./drizzle" }
+  ],
+  "r2_buckets": [{ "binding": "BUCKET" }]
+}
