@@ -10,6 +10,7 @@
   "d1_databases": [
     {
       "binding": "DB",
+      "database_id": "5acc3874-18df-4f12-b01a-3ad577d62d47",
       "migrations_dir": "./drizzle"
     }
   ]
