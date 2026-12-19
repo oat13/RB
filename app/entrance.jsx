@@ -47,7 +47,7 @@ export default function Entrance({error,retry}){
  <form key={mode} onSubmit={submit}>
  <h1>{setup?'ตั้งรหัสผ่านครั้งแรก':join?'สมัครสมาชิก':'เข้าสู่ระบบ'}</h1>
  {setup&&<p>ตั้งรหัสผ่านสำหรับบัญชีเดิมเพื่อใช้อีเมลเข้าสู่ระบบครั้งถัดไป งานและสิทธิ์เดิมจะยังอยู่ครบ</p>}
- {join&&invite&&<p>ใช้อีเมลที่ได้รับคำเชิญเพื่อรับสิทธิ์ที่หัวหน้ากำหนด</p>}
+ {join&&invite?.startsWith("bootstrap-")?<p>ตั้งค่าบัญชีเจ้าของครั้งแรก · ใช้อีเมลเจ้าของที่กำหนดไว้ เมื่อบันทึกแล้วให้เข้าสู่ระบบเพื่อตั้งค่า Authenticator</p>:join&&invite&&<p>ใช้อีเมลที่ได้รับคำเชิญเพื่อรับสิทธิ์ที่หัวหน้ากำหนด</p>}
  {join&&<div className="joinnames"><label>ชื่อ<input name="firstName" autoComplete="given-name" required maxLength={80}/></label><label>นามสกุล<input name="lastName" autoComplete="family-name" required maxLength={80}/></label></div>}
  <label>อีเมล<input name="email" type="email" autoComplete="username" required maxLength={254} readOnly={setup} defaultValue={setup?legacy:''} placeholder="name@example.com"/></label>
  <label>รหัสผ่าน<span className="passfield"><input name="password" type="password" required minLength={mode==='login'?1:12} maxLength={128} autoComplete={mode==='login'?'current-password':'new-password'} placeholder={mode==='login'?'กรอกรหัสผ่าน':'อย่างน้อย 12 ตัวอักษร'}/></span></label>

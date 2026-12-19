@@ -6,7 +6,7 @@ import {createHmac,createHash,createCipheriv,randomBytes} from 'node:crypto'
 import {mediaType} from '../app/api/security/upload.mjs'
 const modules=Object.fromEntries(fs.readdirSync('dist/server',{recursive:true}).filter(f=>f.endsWith('.js')).map(f=>[f,{type:'esm',contents:fs.readFileSync('dist/server/'+f,'utf8')}]))
 const fixtureKey=crypto.randomUUID()
-const mf=new Miniflare({workers:[{config:{name:'test',manifest:{mainModule:'index.js',modules},compatibilityDate:'2026-12-10',compatibilityFlags:['nodejs_compat'],env:{DB:{type:'d1',id:'test-db'},BUCKET:{type:'r2',name:'test-bucket'},OWNER_EMAIL_HASH:{type:'text',value:'0'.repeat(64)},INVITE_SIGNING_KEY:{type:'text',value:fixtureKey}}}}]})
+const mf=new Miniflare({workers:[{config:{name:'test',manifest:{mainModule:'index.js',modules},compatibilityDate:'2026-12-10',compatibilityFlags:['nodejs_compat'],env:{DB:{type:'d1',id:'test-db'},BUCKET:{type:'r2',name:'test-bucket'},OWNER_EMAIL_HASH:{type:'text',value:createHash('sha256').update('manager@example.org').digest('hex')},INVITE_SIGNING_KEY:{type:'text',value:fixtureKey}}}}]})
 try{
 const db=await mf.getD1Database('DB')
 for(const file of fs.readdirSync('drizzle').filter(s=>s.endsWith('.sql')).sort()){
@@ -28,12 +28,26 @@ await call('board','',undefined,'',401)
 const password=crypto.randomUUID()
 async function account(name,level){
  const email=name+'@example.org',invite=crypto.randomUUID()
- await db.prepare('INSERT INTO invitations(email,id,level,created,expires) VALUES(?,?,?,?,?)').bind(email,invite,level,Date.now(),Date.now()+600000).run()
+ if(level==='member')await db.prepare('INSERT INTO invitations(email,id,level,created,expires) VALUES(?,?,?,?,?)').bind(email,invite,level,Date.now(),Date.now()+600000).run()
  const auth=(body,status)=>call('register','',{action:'login',password,email,...body},'auth',status)
- await auth({action:'signup',invite,firstName:name,lastName:'Test'})
+ const signup={action:'signup',invite,firstName:name,lastName:'Test'}
+ if(level==='lead'){
+  signup.invite='bootstrap-'+randomBytes(32).toString('hex')
+  const proof=createHash('sha256').update(signup.invite).digest('hex')
+  await db.prepare("INSERT INTO challenges VALUES('initial-owner',?,?,0)").bind(proof,Date.now()-1).run()
+  await auth(signup,403)
+  await db.prepare("UPDATE challenges SET expires=? WHERE subject='initial-owner'").bind(Date.now()+60000).run()
+  await auth({...signup,email:'other@example.org'},403)
+  await auth({...signup,invite:'bootstrap-'+randomBytes(32).toString('hex')},403)
+ }
+ await auth(signup)
+ if(level==='lead'){
+  await auth(signup,409)
+  assert.equal(await db.prepare("SELECT count(*) AS n FROM challenges WHERE subject='initial-owner'").first('n'),0)
+ }
  const uid=await db.prepare('select uid from credentials where email=?').bind(email).first('uid')
  if(level==='member')return {uid,token:(await auth({})).token}
- await db.prepare('insert into principal values(1,?)').bind(uid).run()
+ assert.equal(await db.prepare('SELECT uid FROM principal WHERE id=1').first('uid'),uid)
  const setup=await auth({},403)
  assert.ok(setup.secret&&setup.recovery)
  const otp=new TOTP({secret:setup.secret}).generate()

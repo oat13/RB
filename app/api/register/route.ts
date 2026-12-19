@@ -67,8 +67,25 @@ export async function POST(req:Request){
  const first=text(body.firstName),last=text(body.lastName)
  if(!validName(first)||!validName(last))return fail('กรุณากรอกชื่อและนามสกุลให้ครบ')
  const hash=await digest(email)
- if(!ownerHash()||hash===ownerHash())return taken()
  const uid='local-'+crypto.randomUUID(),invite=text(body.invite),now=Date.now()
+ if(!ownerHash())return taken()
+ if(hash===ownerHash()){
+ // Only a privately provisioned, expiring capability can initialize an empty installation.
+ if(!/^bootstrap-[a-f0-9]{64}$/.test(invite))return taken()
+ const proof=await digest(invite)
+ const created=await db.batch([
+ db.prepare(`INSERT OR IGNORE INTO credentials(uid,email,salt,verifier,verified)
+ SELECT ?,?,?,?,1 WHERE NOT EXISTS(SELECT 1 FROM principal)
+ AND NOT EXISTS(SELECT 1 FROM accounts WHERE lower(trim(email))=?)
+ AND EXISTS(SELECT 1 FROM challenges WHERE subject='initial-owner' AND proof=? AND expires>?)`)
+ .bind(uid,email,salt,verifier,email,proof,now),
+ db.prepare("INSERT INTO principal(id,uid) SELECT 1,uid FROM credentials WHERE uid=?").bind(uid),
+ db.prepare("INSERT INTO accounts(uid,email,level,firstName,lastName) SELECT uid,?,'lead',?,? FROM principal WHERE uid=?").bind(email,first,last,uid),
+ db.prepare("DELETE FROM challenges WHERE subject='initial-owner' AND EXISTS(SELECT 1 FROM principal WHERE uid=?)").bind(uid)
+ ])
+ return created[0].meta.changes?reply({login:true}):fail('ลิงก์ตั้งค่าเจ้าของหมดอายุหรือใช้แล้ว',403)
+ }
+ if(invite.startsWith('bootstrap-'))return fail('กรุณาใช้อีเมลเจ้าของที่กำหนดไว้',403)
  if(invite&&!await db.prepare('SELECT 1 FROM invitations WHERE email=? AND id=? AND expires>?').bind(email,invite,now).first())return fail('คำเชิญหมดอายุหรืออีเมลไม่ตรงกัน กรุณาตรวจสอบคำเชิญอีกครั้ง',403)
  if(!invite){
  const challenge=await emailCheck(email,body.emailCode)
