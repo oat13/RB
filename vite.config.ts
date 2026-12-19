@@ -11,6 +11,10 @@ const managedLinux = readExecutionProfile() === "managed-linux";
 
 export default defineConfig(async ({ command }) => {
   configureToolEnvironment(process.cwd());
+  const bucketName = process.env.RB_R2_BUCKET?.trim();
+  if (bucketName && !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucketName)) {
+    throw new Error("RB_R2_BUCKET must be a valid R2 bucket name, not a URL.");
+  }
 
   // Wrangler snapshots its log path while the Cloudflare plugin is imported.
   const { cloudflare } = await import("@cloudflare/vite-plugin");
@@ -32,6 +36,7 @@ export default defineConfig(async ({ command }) => {
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         inspectorPort: false,
         config: {
+          r2_buckets: [{ binding: "BUCKET", ...(bucketName ? { bucket_name: bucketName } : {}) }],
           ...(command === "serve"
             ? {
                 services: [
@@ -49,6 +54,7 @@ export default defineConfig(async ({ command }) => {
               auxiliaryWorkers: [
                 {
                   config: {
+          r2_buckets: [{ binding: "BUCKET", ...(bucketName ? { bucket_name: bucketName } : {}) }],
                     name: "sites-connector-preview",
                     main: "./scripts/connector-preview/worker.mjs",
                     compatibility_date: "2026-05-15",

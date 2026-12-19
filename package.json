@@ -7,7 +7,6 @@
   },
   "scripts": {
     "test": "node tests/secrets.mjs && node tests/security.mjs && node tests/reports.mjs",
-    "postinstall": "node scripts/workers-build.mjs",
     "install:ci": "node scripts/install-ci.mjs",
     "dev": "node scripts/run-framework.mjs dev",
     "build": "node scripts/run-framework.mjs build",
