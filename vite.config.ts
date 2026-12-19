@@ -20,6 +20,7 @@ export default defineConfig(async ({ command }) => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    define: { "import.meta.env.VITE_FILES_ENABLED": JSON.stringify(Boolean(bucketName)) },
     server: {
       ...(managedLinux
         ? { host: "0.0.0.0", allowedHosts: ["terminal.local"] }
@@ -36,7 +37,7 @@ export default defineConfig(async ({ command }) => {
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         inspectorPort: false,
         config: {
-          r2_buckets: [{ binding: "BUCKET", ...(bucketName ? { bucket_name: bucketName } : {}) }],
+          r2_buckets: bucketName ? [{ binding: "BUCKET", bucket_name: bucketName }] : [],
           ...(command === "serve"
             ? {
                 services: [
@@ -54,7 +55,6 @@ export default defineConfig(async ({ command }) => {
               auxiliaryWorkers: [
                 {
                   config: {
-          r2_buckets: [{ binding: "BUCKET", ...(bucketName ? { bucket_name: bucketName } : {}) }],
                     name: "sites-connector-preview",
                     main: "./scripts/connector-preview/worker.mjs",
                     compatibility_date: "2026-05-15",

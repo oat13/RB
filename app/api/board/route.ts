@@ -78,10 +78,10 @@ export async function POST(r:Request){
  if(result.meta.changes&&old){
  if(board.demo===false&&JSON.parse(old).demo===true&&!board.tasks.length&&!board.people.length){
  const slips=(JSON.parse(old).payments||[]).filter((p:any)=>p.slip).map((p:any)=>'payroll/'+p.slip)
- if(slips.length)await env.BUCKET!.delete(slips).catch(()=>console.error('Slip cleanup failed'))
+ if(slips.length)await env.BUCKET?.delete(slips).catch(()=>console.error('Slip cleanup failed'))
  }
  const removed=[...keys(old)].filter(key=>!keep.has(key)&&/^[a-f0-9-]{36}$/.test(key)).map(key=>'evidence/'+key)
- for(let i=0;i<removed.length;i+=500)await env.BUCKET!.delete(removed.slice(i,i+500)).catch(()=>console.error('Evidence cleanup failed'))
+ for(let i=0;i<removed.length;i+=500)await env.BUCKET?.delete(removed.slice(i,i+500)).catch(()=>console.error('Evidence cleanup failed'))
  }
  if(!result.meta.changes)return new Response(null,{status:409})
  const line=user.level==='member'?'':await deliver(board,old?JSON.parse(old):null,revision+1).catch(()=>'บันทึกงานแล้ว · ตรวจสอบการส่งในกลุ่ม LINE')

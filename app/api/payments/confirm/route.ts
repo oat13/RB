@@ -17,6 +17,7 @@ export async function POST(request:Request){
  if(!payment?.slip)return json({},404)
  if(body.amount!==payment.amount||body.proof!==await proof(user.uid,payment))return json({},403)
  if(payment.confirmedAt)return json({confirmedAt:payment.confirmedAt})
+ if(!env.BUCKET)return json({error:'ยังไม่ได้เปิดใช้งานพื้นที่จัดเก็บสลิป'},503)
  if(!await env.BUCKET!.head('payroll/'+payment.slip))return json({},404)
  payment.confirmedAt=Date.now()
  payment.confirmedBy=user.uid

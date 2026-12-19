@@ -61,7 +61,7 @@ export function Payment({group:g,report,revision,commit,history}){
  {notice&&<small role="status" className="savedpay">{notice}</small>}
  {records.length>0&&<details className="transactions"><summary>ประวัติการจ่ายและสลิป ({records.length})</summary>
  {records.map(p=><div className="transaction" key={p.id}><div><b>{fmt(p.date)} · {cash(p.amount)} บาท {p.voidAt?' · ยกเลิกแล้ว':''}</b><small>ยอดทั้งรายการ · งวด {fmt(p.from)} – {fmt(p.to)}</small>{p.items?.length>0&&<details className="paidjobs"><summary>ใบงานที่จ่าย ({p.items.length})</summary>{p.items.map(j=><small key={j.code}>{j.code} · {j.name} · {cash(j.amount)} บาท</small>)}</details>}<ConfirmationStatus payment={p}/></div>
- {p.slip?<Slip url={'/api/payments?id='+p.id}><ReceiptText size={17}/>ดูสลิป</Slip>:!p.voidAt&&<button onClick={()=>begin('attach',p)}><Paperclip/>แนบสลิป</button>}
+ {p.slip?<Slip url={'/api/payments?id='+p.id}><ReceiptText size={17}/>ดูสลิป</Slip>:import.meta.env.VITE_FILES_ENABLED&&!p.voidAt&&<button onClick={()=>begin('attach',p)}><Paperclip/>แนบสลิป</button>}
  {!p.voidAt&&<button className="redtext" onClick={()=>begin('void',p)}>ยกเลิกการจ่าย</button>}</div>)}</details>}
  {edit&&<div className="overlay"><article role="dialog" aria-modal="true" aria-label="บันทึกค่าแรง"><button className="close" disabled={busy} onClick={()=>show(null)} aria-label="ปิด"><X/></button>
  <form onSubmit={submit}><fieldset disabled={busy}>
@@ -79,7 +79,8 @@ export function Payment({group:g,report,revision,commit,history}){
  <p className="help">บันทึกเมื่อโอนเงินจริงแล้วเท่านั้น ระบบหักเฉพาะยอดที่เลือกและไม่ได้โอนเงินจริงจากแอป</p></>:records.filter(p=>p.id===edit.id).map(p=><p key={p.id}>รายการวันที่ {fmt(p.date)} จำนวน {cash(p.amount)} บาท<br/>{edit.action==='void'?'ยอดทั้งรายการจะกลับไปค้างจ่ายหรือรออนุมัติตามสถานะใบงาน รวมถึงส่วนที่อยู่นอกช่วงที่เลือก ประวัติและสลิปจะยังอยู่':''}</p>)}
  <label>ยืนยันรหัสผ่านของคุณ<input type="password" name="password" autoComplete="current-password" required maxLength={128}/></label>
  {edit.action==='void'&&<label>เหตุผลยกเลิกการจ่าย<input name="reason" required maxLength={300}/></label>}
- {edit.action!=='void'&&<label>สลิปโอนเงิน {edit.action==='pay'?'(แนบภายหลังได้)':''}<input type="file" name="file" accept="image/jpeg,image/png,application/pdf" required={edit.action==='attach'}/><small>JPG, PNG หรือ PDF ไม่เกิน 8 MB</small></label>}
+ {edit.action!=='void'&&!import.meta.env.VITE_FILES_ENABLED&&<small>ยังไม่เปิดรับสลิป บันทึกการจ่ายเงินได้โดยไม่ต้องแนบไฟล์</small>}
+ {edit.action!=='void'&&import.meta.env.VITE_FILES_ENABLED&&<label>สลิปโอนเงิน {edit.action==='pay'?'(แนบภายหลังได้)':''}<input type="file" name="file" accept="image/jpeg,image/png,application/pdf" required={edit.action==='attach'}/><small>JPG, PNG หรือ PDF ไม่เกิน 8 MB</small></label>}
  {edit.revision!==revision&&<p className="redtext">มีข้อมูลใหม่ กรุณาปิดหน้าต่างนี้แล้วตรวจยอดอีกครั้ง</p>}
  {error&&<p role="alert" className="redtext">{error}</p>}
  <section><button type="button" onClick={()=>show(null)}>ปิด</button><button className="primary" disabled={edit.revision!==revision||edit.action==='pay'&&!amount}><Check/>{busy?'กำลังบันทึก…':edit.action==='pay'?'ยืนยันว่าจ่ายแล้ว':edit.action==='void'?'ยืนยันการยกเลิก':'บันทึกสลิป'}</button></section>

@@ -20,6 +20,7 @@ export async function GET(r:Request){
  const allowed=user.level==='member'?ownPayments(board,user.uid):['owner','lead'].includes(user.level)?board?.payments||[]:[]
  const payment=allowed.find((p:any)=>p.id===id)
  if(!payment?.slip)return fail('ไม่พบสลิป',404)
+ if(!env.BUCKET)return fail('ยังไม่ได้เปิดใช้งานพื้นที่จัดเก็บสลิป',503)
  const file=await env.BUCKET!.get('payroll/'+payment.slip)
  if(!file)return fail('ไม่พบสลิป',404)
  const review=user.level==='member'&&r.headers.get('x-teamflow')==='review-slip'?await proof(user.uid,payment):''
@@ -70,6 +71,7 @@ export async function POST(r:Request){
  let key=''
  if(action==='attach'&&!(file instanceof File))return fail('กรุณาเลือกสลิป')
  if(file instanceof File&&action!=='void'){
+ if(!env.BUCKET)return fail('ยังไม่ได้เปิดใช้งานพื้นที่จัดเก็บสลิป',503)
  if(!file.size||file.size>8388608)return fail('ขนาดสลิปต้องไม่เกิน 8 MB')
  const bytes=new Uint8Array(await file.arrayBuffer())
  const type=mediaType(bytes)

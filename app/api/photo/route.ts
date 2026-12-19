@@ -5,6 +5,7 @@ import {env} from 'cloudflare:workers'
 export async function POST(request:Request){
  const user=await fieldIdentity()
  if(!user)return new Response(null,{status:401})
+ if(!env.BUCKET)return Response.json({error:"ยังไม่ได้เปิดใช้งานพื้นที่จัดเก็บรูป"},{status:503})
  if(request.headers.get('content-type')!=='image/jpeg'||Number(request.headers.get('content-length'))>5000000)return new Response(null,{status:415})
  const task=request.headers.get('x-task-id')||''
  if(user.level==='member'&&!(await myTasks(user.uid,user.card)).some((t:any)=>String(t.id)===task))return new Response(null,{status:403})
@@ -17,6 +18,7 @@ export async function POST(request:Request){
 export async function GET(request:Request){
  const user=await fieldIdentity()
  if(!user)return new Response(null,{status:401})
+ if(!env.BUCKET)return Response.json({error:"ยังไม่ได้เปิดใช้งานพื้นที่จัดเก็บรูป"},{status:503})
  const key=new URL(request.url).searchParams.get('id')
  if(!key||!/^[a-f0-9-]{36}$/.test(key))return new Response(null,{status:400})
  if(user.level==='member'){

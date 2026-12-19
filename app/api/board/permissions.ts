@@ -30,7 +30,7 @@ export async function mayUpdate(before:any,after:any,uid:string){
  if(!text(p.caption,180)||!['ขณะตรวจ','ก่อนซ่อม','ระหว่างซ่อม','หลังซ่อม','ใบเสร็จ','อื่น ๆ'].includes(p.phase)||!text(p.key,36)||!/^[a-f0-9-]{36}$/.test(p.key)||Object.keys(p).length!==3)return false
  if(k<prev.photos.length){if(prev.photos[k].key!==p.key)return false}
  else {
- const meta=(await env.BUCKET!.head('evidence/'+p.key))?.customMetadata
+ const meta=(await env.BUCKET?.head('evidence/'+p.key))?.customMetadata
  if(meta?.uploader!==uid||meta?.task!==String(old.id))return false
  }
  }
