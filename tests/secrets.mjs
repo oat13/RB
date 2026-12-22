@@ -6,7 +6,7 @@ const checks=[
  ['credential',/\b(?:gh[pousr]_[a-zA-Z0-9]{30,}|github_pat_[\w]{40,}|AKIA[A-Z0-9]{16}|AIza[\w-]{35}|xox[baprs]-[\w-]{20,}|sk-(?:proj-)?[\w-]{36,})/],
  ['credential URL',/https?:\/\/[^\s/:@]+:[^\s/@]+@[^\s/]+/],
  ['embedded sensitive literal',/\b(?:api[_-]?key|password|secret|access[_-]?token|channelSecret|clientSecret|ownerHash|privateKey|signingKey|refresh_token)\b\s*[:=]\s*['"][a-zA-Z0-9_.+\/=\-]{16,}['"]/i],
- ['session or invite',/\b(?:v[34]\.(?:m\.)?[a-f0-9]{64}|gmail-[a-f0-9-]{36}|TF-DM-[a-f0-9]{32}|TF-[A-F0-9]{16})\b/],
+ ['session or invite',/\b(?:v[34]\.(?:m\.)?[a-f0-9]{64}|(?:gmail|invite)-[a-f0-9-]{36}|TF-DM-[a-f0-9]{32}|TF-[A-F0-9]{16})\b/],
  ['bearer literal',/Bearer [A-Za-z0-9_.+=/-]{28,}/],
  ['private deployment',/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{20,}\/exec/]
 ]
